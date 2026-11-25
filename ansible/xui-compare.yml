@@ -1,0 +1,50 @@
+---
+# Compare the panels' structure in code (ADR 0011) with panel databases, without touching a
+# server: normally the newest nightly backups pulled home.
+#   ansible-playbook xui-compare.yml -e entry_db=/path/s1/x-ui.db -e exit_db=/path/s2/x-ui.db
+# Exit status 0 and "no differences" for both = the code describes those panels.
+
+- name: Read generated values from the databases
+  hosts: xray_entry:xray_exit
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Facts (keys, paths, relay client, WARP) from the database
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/roles/xui_config/files/xui_apply.py", facts,
+               --db, "{{ entry_db if 'xray_entry' in group_names else exit_db }}"]
+      register: _facts
+      changed_when: false
+
+    - name: Keep them
+      ansible.builtin.set_fact:
+        xui_facts: "{{ _facts.stdout | from_json }}"
+
+- name: Compare code with the databases
+  hosts: xray_entry:xray_exit
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Build the spec
+      ansible.builtin.include_role:
+        name: xui_config
+        tasks_from: spec
+
+    - name: Write the spec to a temp file
+      ansible.builtin.copy:
+        content: "{{ xui_spec | to_nice_json }}"
+        dest: "/tmp/xui-spec-{{ inventory_hostname }}.json"
+        mode: "0600"
+
+    - name: Compare
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/roles/xui_config/files/xui_apply.py", check,
+               "/tmp/xui-spec-{{ inventory_hostname }}.json",
+               --db, "{{ entry_db if 'xray_entry' in group_names else exit_db }}"]
+      register: _check
+      changed_when: false
+      failed_when: _check.rc not in [0, 2]
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ _check.stdout_lines }}"

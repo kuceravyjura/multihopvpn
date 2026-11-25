@@ -1,0 +1,27 @@
+{#- Xray template of the exit server (ADR 0011). xui_warp comes from the panel's own WARP
+    registration (kept once made): address (list), secret_key, peer_public_key. -#}
+{%- import 'xray-common.j2' as c -%}
+{
+"inbounds": [{{ c.api_inbound() }}],
+"outbounds": [
+  {{ c.direct() }},
+  {"tag": "warp", "protocol": "wireguard",
+   "settings": {"address": {{ xui_warp.address | to_json }}, "secretKey": "{{ xui_warp.secret_key }}",
+                "mtu": 1280, "workers": 2,
+                "noKernelTun": true, "domainStrategy": "ForceIPv4",
+                "peers": [{"publicKey": "{{ xui_warp.peer_public_key }}", "endpoint": "engage.cloudflareclient.com:2408",
+                           "allowedIPs": ["0.0.0.0/0", "::/0"], "keepAlive": 0}]}},
+  {"tag": "blocked", "protocol": "blackhole", "settings": {}}
+],
+"routing": {
+  "domainStrategy": "AsIs",
+  "rules": [
+    {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+{% if xui_warp_inbounds %}
+    {"type": "field", "inboundTag": {{ xui_warp_inbounds | to_json }}, "ip": ["0.0.0.0/0"], "outboundTag": "warp"},
+{% endif %}
+    {{ c.tail_rules() }}
+  ]
+},
+{{ c.common_tail() }}
+}

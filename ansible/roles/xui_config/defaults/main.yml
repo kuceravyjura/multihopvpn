@@ -1,0 +1,13 @@
+---
+# ADR 0011: the panel's structure from code. Set per chain position in group_vars/xray_entry.yml
+# and group_vars/xray_exit.yml; nothing here applies unless the host is in one of those groups.
+xui_role: ""                 # entry | exit
+xui_inbounds: []
+xui_relay_tag: relay
+xui_warp_inbounds: []
+
+# The generated values the panel already holds (xui_apply.py facts): filled in by the role from
+# the panel itself, or from a backup database for an offline comparison.
+xui_facts: {}
+# Which host is the exit for this entry server (the first host of group xray_exit by default).
+xui_exit_host: "{{ groups['xray_exit'] | first }}"

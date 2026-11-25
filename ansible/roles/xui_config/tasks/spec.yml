@@ -1,0 +1,31 @@
+---
+# Build xui_spec (what xui_apply.py compares and applies) from the group_vars description.
+# Needs xui_facts of this host; an entry server also needs the exit host's xui_facts.
+
+- name: The exit server's relay, as the entry server's outbound sees it
+  when: xui_role == 'entry'
+  vars:
+    _exit: "{{ hostvars[xui_exit_host] }}"
+    _spec: "{{ _exit.xui_inbounds | selectattr('relay', 'defined') | selectattr('relay') | first }}"
+    _have: "{{ _exit.xui_facts.inbounds[_spec.tag] }}"
+  ansible.builtin.set_fact:
+    xui_relay:
+      address: "{{ _exit.xui_public_address }}"
+      port: "{{ _spec.port }}"
+      uuid: "{{ (_have.clients | selectattr('email', 'equalto', _spec.relay_client) | first).id }}"
+      public_key: "{{ _have.public_key }}"
+      short_id: "{{ _have.short_ids | first }}"
+      server_name: "{{ _spec.names | last }}"
+      path: "{{ _have.path }}"
+      dns_name: "{{ _exit.decoy_domain }}"
+
+- name: The exit server's WARP account (kept once registered)
+  when: xui_role == 'exit'
+  ansible.builtin.set_fact:
+    xui_warp: "{{ xui_facts.warp }}"
+
+- name: Spec for xui_apply.py
+  ansible.builtin.set_fact:
+    xui_spec:
+      inbounds: "{{ xui_inbounds }}"
+      template: "{{ lookup('ansible.builtin.template', 'xray-' ~ xui_role ~ '.json.j2') | from_json }}"

@@ -118,3 +118,8 @@ monitoring_probes:
 
 # WireGuard users created by the bot (ADR 0010): one UDP range instead of a port per person.
 firewall_user_udp_range: "20000-29999"
+
+# Panel structure from code (ADR 0011, group xray_exit).
+xui_public_address: "{{ vault_s2_public_ip }}"
+# The relay still answers to www.ya.ru for 3 old clients (retiring them is on hold).
+xui_relay_extra_names: [www.ya.ru]

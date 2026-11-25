@@ -1,0 +1,51 @@
+{#- Xray template of the entry server (ADR 0011). xui_relay comes from the exit server's relay
+    inbound in the same run: address, port, uuid, public_key, short_id, server_name, path. -#}
+{%- import 'xray-common.j2' as c -%}
+{
+"inbounds": [{{ c.api_inbound() }}],
+"outbounds": [
+  {{ c.direct() }},
+  {"tag": "{{ xui_relay_tag }}", "protocol": "vless",
+   "settings": {"address": "{{ xui_relay.dns_name }}", "port": {{ xui_relay.port }}, "id": "{{ xui_relay.uuid }}",
+                "encryption": "none", "flow": ""},
+   "streamSettings": {
+     "network": "xhttp", "security": "reality",
+     "realitySettings": {"fingerprint": "chrome", "publicKey": "{{ xui_relay.public_key }}",
+                         "serverName": "{{ xui_relay.server_name }}", "shortId": "{{ xui_relay.short_id }}",
+                         "spiderX": "/", "mldsa65Verify": ""},
+     "xhttpSettings": {"host": "", "mode": "auto", "noGRPCHeader": false, "path": "{{ xui_relay.path }}",
+                       "scMinPostsIntervalMs": "30",
+                       "xmux": {"cMaxReuseTimes": 0, "hKeepAlivePeriod": 0, "hMaxRequestTimes": "600-900",
+                                "hMaxReusableSecs": "1800-3000", "maxConcurrency": "16-32", "maxConnections": 0}}}},
+  {"tag": "blocked", "protocol": "blackhole", "settings": {}},
+  {"tag": "dns-out", "protocol": "dns"}
+],
+"routing": {
+  "domainStrategy": "AsIs",
+  "balancers": [],
+  "rules": [
+    {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+    {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to Server 2 (by name)", "inboundTag": ["dns-module"],
+     "domain": ["full:{{ xui_relay.dns_name }}"], "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to Server 2 (by IP)", "inboundTag": ["dns-module"],
+     "ip": ["{{ xui_relay.address }}"], "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ruleTag": "Phase 4: DNS fallback {{ xui_dns_fallback }} leaves directly", "inboundTag": ["dns-module"],
+     "outboundTag": "direct"},
+    {"type": "field", "ruleTag": "Phase 4: user DNS (port 53) -> AdGuard via dns-out", "port": "53", "network": "tcp,udp",
+     "outboundTag": "dns-out"},
+    {"type": "field", "domain": {{ xui_relay_domains | to_json }}, "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ip": {{ xui_relay_ips | to_json }}, "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ruleTag": "Relay: Russia's block list (runetfreedom ru-blocked, updated nightly)",
+     "domain": ["{{ xui_relay_blocklist }}"], "outboundTag": "{{ xui_relay_tag }}"},
+    {{ c.tail_rules() }}
+  ]
+},
+"dns": {
+  "tag": "dns-module",
+  "hosts": {"{{ xui_relay.dns_name }}": "{{ xui_relay.address }}"},
+  "servers": [{"address": "https://{{ xui_relay.dns_name }}:3452/dns-query/{{ xui_dns_client_id }}", "timeoutMs": 1500},
+              "{{ xui_dns_fallback }}"],
+  "queryStrategy": "UseIPv4"
+},
+{{ c.common_tail() }}
+}

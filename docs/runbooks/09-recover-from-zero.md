@@ -23,11 +23,13 @@ uses placeholders.
 ## 2. Open the kit
 
 ```bash
-rclone config create gdrive drive scope=drive.file     # sign in with the same Google account
+# The SAME Google client as before (Bitwarden, "homelab-kit Google client"): with drive.file a
+# different client, rclone's built-in one included, sees an empty Drive. Type the values yourself.
+rclone config create gdrive drive scope=drive.file client_id=… client_secret=…   # sign in with the same Google account
 mkdir -p ~/.config/homelab-kit && chmod 700 ~/.config/homelab-kit
 nano ~/.config/homelab-kit/restic-password            # paste from Bitwarden "homelab recovery kit (restic)"
 chmod 600 ~/.config/homelab-kit/restic-password
-export RESTIC_REPOSITORY=rclone:gdrive:homelab-recovery-kit RESTIC_PASSWORD_FILE=~/.config/homelab-kit/restic-password
+export RESTIC_REPOSITORY=rclone:gdrive:homelab-recovery-kit-2 RESTIC_PASSWORD_FILE=~/.config/homelab-kit/restic-password
 restic snapshots                                        # newest at the bottom
 restic restore latest --target ~/kit
 ```
