@@ -1,0 +1,72 @@
+---
+# What a pull request would change on the servers (ADR 0012): `site.yml --check` on Server 2 and
+# Server 1 from the home runner. Only pull requests from this repository's own branches (never a
+# fork) reach the runner. The full Ansible output stays on the runner; GitHub gets task names and
+# counts only (public repository = public logs).
+name: plan
+
+on:
+  pull_request:
+    paths:
+      - "ansible/**"
+      - "scripts/ci-*.py"
+      - ".github/workflows/plan.yml"
+      - ".github/workflows/deploy.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  ANSIBLE_VAULT_PASSWORD_FILE: /home/gha/.ansible/homelab-vault-pass
+  ANSIBLE_COLLECTIONS_PATH: /home/gha/homelab/ansible/collections
+  ANSIBLE_NOCOLOR: "1"
+  CI_SKIP_TAGS: firewall,hardening,wg_mgmt   # lock-out risk: those stay manual from the PC
+
+jobs:
+  plan:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, homelab]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ansible collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yml -p "$ANSIBLE_COLLECTIONS_PATH" > /dev/null
+
+      - name: Check Server 2 and Server 1 (full output stays on the runner)
+        id: check
+        working-directory: ansible
+        run: |
+          mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
+          args=()
+          for h in s2-lt s1-msk; do
+            log=~/ci-logs/plan-${{ github.run_id }}-$h.log
+            ansible-playbook site.yml -l "$h" --check --skip-tags "$CI_SKIP_TAGS" > "$log" 2>&1 || true
+            args+=("$h=$log")
+          done
+          rc=0
+          python3 ../scripts/ci-summary.py "Plan for #${{ github.event.pull_request.number }} (check mode)" "${args[@]}" > ../plan-summary.md || rc=$?
+          cat ../plan-summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Post the summary on the pull request
+        if: always() && steps.check.outcome != 'skipped'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- homelab-plan -->';
+            let body = marker + '\n';
+            try { body += fs.readFileSync('plan-summary.md', 'utf8'); } catch { body += 'No summary: the check did not get that far (see the run).'; }
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const old = comments.find(c => c.body && c.body.startsWith(marker));
+            if (old) await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });

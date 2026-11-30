@@ -10,7 +10,9 @@ ConditionPathExists={{ gha_runner_dir }}/.runner
 User={{ gha_runner_user }}
 WorkingDirectory={{ gha_runner_dir }}
 Environment=PATH=/home/{{ gha_runner_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart={{ gha_runner_dir }}/run.sh
+# runsvc.sh, as in GitHub's own service template: it passes SIGTERM on, so a stop signs the runner
+# off from GitHub (run.sh did not: the next start then waited ~1 min for the old session).
+ExecStart={{ gha_runner_dir }}/bin/runsvc.sh
 Restart=always
 RestartSec=10
 KillMode=process

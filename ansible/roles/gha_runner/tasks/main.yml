@@ -49,6 +49,17 @@
         path: "/var/cache/actions-runner-{{ gha_runner_version }}.tar.gz"
         state: absent
 
+# Jobs take their PATH from the runner's .path file (written at registration, without ~/.local/bin
+# where pipx puts Ansible): "ansible-galaxy: command not found" in the first runs under runsvc.sh.
+- name: PATH for jobs (Ansible from pipx)
+  ansible.builtin.copy:
+    content: "/home/{{ gha_runner_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin\n"
+    dest: "{{ gha_runner_dir }}/.path"
+    owner: "{{ gha_runner_user }}"
+    group: "{{ gha_runner_user }}"
+    mode: "0644"
+  notify: Restart gha-runner
+
 # Starts with the distro, but only once registered (.runner exists): until then it stays dormant.
 - name: Service
   ansible.builtin.template:

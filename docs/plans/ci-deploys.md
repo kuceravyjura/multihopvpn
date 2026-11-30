@@ -111,6 +111,11 @@ keeps it queued up to 24 h, then marks it failed; re-run any time).
 - **You:** Settings → Environments → new `production` → required reviewer: you.
 - **Check:** the runner shows "Idle" while on, "Offline" when off.
 - **Undo:** remove the runner in GitHub.
+- **Done 2026-12-01 (A):** runner 2.338.2 installed by `ci.yml` (role `gha_runner`, dormant until
+  registered); registered as `homelab-ci` with labels `homelab, homelab-lan`; online ("Listening for
+  Jobs") when the distro runs, offline about a minute after `wsl --terminate homelab-ci`. Fork
+  pull requests: approval required for all external contributors. Environment `production`:
+  you as required reviewer, administrators cannot bypass.
 
 ## Stage 4: the workflows (same for both; reviewed in a pull request)
 

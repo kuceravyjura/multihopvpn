@@ -51,8 +51,15 @@ as_u bash -c "cd '$H/homelab/ansible' && ansible-galaxy collection install -r re
 install -d -m 700 -o "$U" -g "$U" "$H/.ssh" "$H/.ansible"
 [ -f "$H/.ssh/id_ed25519" ] || as_u ssh-keygen -q -t ed25519 -N '' -C "homelab-ci runner" -f "$H/.ssh/id_ed25519"
 # The servers' host keys, read over the management tunnel (which authenticates the servers).
-as_u bash -c "ssh-keyscan -T 5 -t ed25519 10.99.0.11 10.99.0.12 2>/dev/null | sort -u > '$H/.ssh/known_hosts'"
-echo "known hosts: $(wc -l < "$H/.ssh/known_hosts") server(s)"
+# Merged with what is already known; ssh-keyscan's "# host" comment lines are not keys. On
+# 2026-11-30 a scan that timed out left only those comments and every CI job failed with "Host
+# key verification failed": now a missing server stops the bootstrap.
+KH="$H/.ssh/known_hosts"
+as_u bash -c "{ cat '$KH' 2>/dev/null; ssh-keyscan -T 10 -t ed25519 10.99.0.11 10.99.0.12 2>/dev/null; } | grep -v '^#' | sort -u > '$KH.new' && mv '$KH.new' '$KH'"
+for s in 10.99.0.11 10.99.0.12; do
+  as_u ssh-keygen -F "$s" -f "$KH" >/dev/null || { echo "no host key for $s (tunnel down?): fix before using the runner"; exit 1; }
+done
+echo "known hosts: $(grep -c . "$KH") key(s), both servers present"
 echo "vault password file: $([ -s "$H/.ansible/homelab-vault-pass" ] && echo present || echo 'missing (copy it in: runbook 16)')"
 echo "runner's public SSH key (for admin_ssh_public_keys):"
 cut -d' ' -f1,2 "$H/.ssh/id_ed25519.pub"
