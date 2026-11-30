@@ -132,3 +132,38 @@ Server 2, `test1` on Server 1); unknown use, left alone (delete them in the pane
   `id` is the row number and the VLESS identity is `uuid`: the first test link used `id` and the
   server rejected it silently (debug log: only `firstLen`). The bot only adds WireGuard devices,
   which inbound updates still handle (ADR 0010, tested 2026-11-24).
+
+## Upgrading 3x-ui
+
+3x-ui is pinned (`roles/xui/defaults/main.yml`: `xui_version`, `xui_sha256`) and Ansible never changes
+an installed version unless asked (`-e xui_upgrade=true`). The panel role works only with that
+pinned version: if a panel runs anything else, it stops before reading or writing (tested
+2026-11-30 with a faked mismatch). Its API does change between releases (3.11 moved clients into
+their own table and broke adding VLESS clients the old way), so every upgrade is proven on the
+lab first. **Never use the panel's own "update" button**: the role would then stop on that server.
+
+1. **Pick the release** and read its notes. Its checksum, as GitHub reports it:
+   ```bash
+   gh api repos/MHSanaei/3x-ui/releases/tags/vX.Y.Z -q '.assets[] | select(.name=="x-ui-linux-amd64.tar.gz") | .digest'
+   ```
+   Put version and checksum in `roles/xui/defaults/main.yml`; commit (production is untouched:
+   nothing upgrades without `xui_upgrade`).
+2. **Lab, from zero:** reset both VMs to `clean-install`, build (section 2), check (section 3),
+   including the real client with both test-user configs.
+3. **Lab, the production path (an upgrade in place):** reset again, build with the old version
+   (`-e xui_version=<old> -e xui_sha256=<old>`), then
+   `ansible-playbook site.yml -l lab -e xui_upgrade=true`: the panel restarts on the new version,
+   the panel role runs, the client test must pass again. Fix whatever broke (as the `/clients/add`
+   and `uuid` changes in 3.11) and repeat.
+4. **Production, one server at a time**, Server 2 first, a fresh backup pulled home before:
+   ```bash
+   ansible-playbook site.yml -l s2-lt --tags xui -e xui_upgrade=true             # new version, panel restarts (seconds)
+   ansible-playbook site.yml -l s2-lt --tags xui_config --check -e xui_config_enabled=true   # no differences
+   ```
+   Probes green, the bot lists users; then Server 1 the same way. Until both are upgraded, the
+   panel role stops on the one still on the old version: expected.
+5. **Undo:** a newer panel may have migrated its database, so going back means the old version
+   *and* the database from the backup taken in step 4 (runbook 04), not only the old version.
+
+If someone did press the update button: the role stops on that server. Either bring the code to
+that version through steps 1–3, or put the pinned version back with the pre-update database.

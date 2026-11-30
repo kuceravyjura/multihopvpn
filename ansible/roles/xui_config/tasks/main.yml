@@ -8,6 +8,24 @@
     fail_msg: "{{ inventory_hostname }} is in neither xray_entry nor xray_exit"
     quiet: true
 
+# The role talks to 3x-ui's API, which changes between releases (3.11 moved clients into their own
+# table). It only works with the version the code was tested with (xui_version, role xui): a panel
+# updated by hand stops the role here, before anything is read or written.
+- name: Installed 3x-ui version
+  ansible.builtin.command: /usr/local/x-ui/x-ui -v
+  register: _xui_installed_v
+  changed_when: false
+  check_mode: false
+
+- name: Only the tested 3x-ui version
+  ansible.builtin.assert:
+    that: _xui_installed_v.stdout | trim == xui_version
+    fail_msg: >-
+      3x-ui {{ _xui_installed_v.stdout | trim }} is installed on {{ inventory_hostname }}, but this code
+      is tested with {{ xui_version }}. Stopped before touching the panel. Upgrades go through the
+      lab first (runbook 15, "Upgrading 3x-ui").
+    quiet: true
+
 # --- panel login, path and API token: made once per server, kept on the server only --------------
 - name: Panel login made once
   ansible.builtin.include_tasks: login.yml

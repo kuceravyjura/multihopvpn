@@ -45,6 +45,9 @@
         remote_src: true
         owner: root
         group: root
+      # An upgrade replaces the files under a running panel: restart it, or the old version keeps
+      # running while the files already say the new one.
+      notify: Restart x-ui
 
     - name: Install the systemd unit shipped with the release
       ansible.builtin.copy:
