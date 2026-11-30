@@ -1,0 +1,58 @@
+---
+# Deploy after a merge (ADR 0012): waits for the owner's approval (environment "production"), then
+# Server 2, a health check from monitoring, then Server 1 and its health check; stops at the first
+# failure. Roles that can lock the owner out stay manual from the PC. The full Ansible output stays
+# on the runner; GitHub gets task names and counts only (public repository = public logs).
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ansible/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy          # one at a time; a newer waiting deploy replaces an older waiting one
+  cancel-in-progress: false
+
+env:
+  ANSIBLE_VAULT_PASSWORD_FILE: /home/gha/.ansible/homelab-vault-pass
+  ANSIBLE_COLLECTIONS_PATH: /home/gha/homelab/ansible/collections
+  ANSIBLE_NOCOLOR: "1"
+  CI_SKIP_TAGS: firewall,hardening,wg_mgmt   # lock-out risk: those stay manual from the PC
+
+jobs:
+  deploy:
+    if: github.repository == 'kuceravyjura/multihopvpn'
+    runs-on: [self-hosted, homelab]
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ansible collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yml -p "$ANSIBLE_COLLECTIONS_PATH" > /dev/null
+
+      - name: Health before (do not deploy onto a server that is already unwell)
+        run: python3 scripts/ci-health.py --minutes 1
+
+      - name: Server 2, then Server 1, each followed by a health check
+        working-directory: ansible
+        run: |
+          mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
+          for h in s2-lt s1-msk; do
+            log=~/ci-logs/deploy-${{ github.run_id }}-$h.log
+            ansible-playbook site.yml -l "$h" --skip-tags "$CI_SKIP_TAGS" > "$log" 2>&1 || true
+            if ! python3 ../scripts/ci-summary.py "Deploy: $h" "$h=$log" >> "$GITHUB_STEP_SUMMARY"; then
+              echo "Deploy to $h failed; stopping before the next server (log on the runner: $log)"; exit 1
+            fi
+            echo "Deploy to $h done; health check"
+            if ! python3 ../scripts/ci-health.py --minutes 5; then
+              echo "$h is not healthy after the deploy; stopping before the next server"; exit 1
+            fi
+          done
