@@ -8,4 +8,11 @@
   ansible.builtin.service:
     name: zramswap
     state: restarted
+  # On a 512 MB server busy with the first build, swapping the installer's zram device off and
+  # rebuilding it can fail once (2026-12-01, CI lab build: "Invalid argument", then a 0-size
+  # device); a retry a few seconds later works.
+  register: _common_zram_restart
+  until: _common_zram_restart is succeeded
+  retries: 3
+  delay: 10
   ignore_errors: "{{ ansible_check_mode }}"
