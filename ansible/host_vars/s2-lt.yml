@@ -6,7 +6,7 @@ wg_mgmt_ip: 10.99.0.12
 wg_mgmt_endpoint: "{{ vault_s2_public_ip }}:{{ wg_mgmt_port }}"
 wg_mgmt_public_key: "fAIEK4OQy+cTdUTWSL/8ijL+tH8h2JWOyCNhcE+y00Y="
 
-common_ip_forward: true            # wg-easy (Docker). false after it is retired.
+common_ip_forward: false           # wg-easy (Docker) retired 2026-11-30; Xray's WireGuard runs in userspace
 
 # Helpers from the Ubuntu image that a VPS doesn't use (~30-50 MB RAM together).
 common_disable_services:
@@ -16,7 +16,16 @@ common_disable_services:
   - upower
 
 # fail2ban only watched SSH (public SSH is off) and 3x-ui's per-client IP limit (unused).
-common_remove_packages: [fail2ban]
+# Docker ran only wg-easy (and Portainer, removed 2026-11-21); retired 2026-11-30 (runbook 06).
+common_remove_packages:
+  - fail2ban
+  - docker-ce
+  - docker-ce-cli
+  - docker-ce-rootless-extras
+  - docker-buildx-plugin
+  - docker-compose-plugin
+  - docker-model-plugin
+  - containerd.io
 
 # Firewall on since 2026-11-22 (stage A); SSH over wg-mgmt only since stage B, same day. Ports re-checked against live listeners.
 firewall_enabled: true
@@ -30,7 +39,7 @@ firewall_public_tcp:
   - 8443    # vless + Reality (tcp)
 firewall_public_udp:
   - 3452    # AdGuard DNS-over-QUIC
-  - 51820   # wg-easy (until retired)
+  - 51820   # Xray WireGuard inbound: the former wg-easy users (same port and keys)
   - 12580   # Xray WireGuard inbounds from here down
   - 26683
   - 30547
@@ -44,15 +53,7 @@ firewall_mgmt_tcp:
   - 6903    # 3x-ui panel
   - 2096    # 3x-ui subscriptions: not used by clients
 
-# Published by Docker: they bypass the input chain, so they are filtered in forward.
-# (portainer 8000/9443 and homer 8080 were removed on 2026-11-21)
-firewall_docker_mgmt_ports:
-  - 51821   # wg-easy UI
-
 firewall_extra_rules:
-  # wg-easy clients query AdGuard through the Docker bridge.
-  - 'iifname "docker0" meta l4proto { tcp, udp } th dport 53 accept'
-  - 'iifname "br-*" meta l4proto { tcp, udp } th dport 53 accept'
   # Server 1's address may reach this panel. Originally for the panel node link (links are off
   # since the 2026-11-22 incident); kept on purpose as the owner's second way in: phone on a
   # Server 1 VPN profile -> https://<s2-domain>:6903/<path>. Still needs the secret path + login.
