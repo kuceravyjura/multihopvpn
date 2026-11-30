@@ -9,6 +9,8 @@
   xui_apply.py warp   --api URL --token T
       The WARP account as JSON: the one in the Xray template if there is one, else a new
       registration through the panel (keys made by Xray). "registered" on stderr when new.
+  xui_apply.py test   [TAG]  --api URL --token T
+      Send a request through outbound TAG (default warp) with the panel's own test. Exit 0 = it answered.
   xui_apply.py apply  SPEC.json  --api URL --token T
       Create missing inbounds (new keys), correct the managed fields of existing ones (keys,
       paths and clients kept), replace the Xray template if it differs (then restart Xray).
@@ -305,9 +307,23 @@ def warp(api):
             "peer_public_key": cfg["peers"][0]["public_key"]}
 
 
+def test_outbound(api, tag):
+    """The panel's own outbound test (a request through that outbound). True if it answered."""
+    t = api.template() or {}
+    ob = [o for o in t.get("outbounds", []) if o.get("tag") == tag]
+    if not ob:
+        raise SystemExit(f"no outbound {tag} in the template")
+    r = api.call("/xray/testOutbound", {"outbound": json.dumps(ob[0])}, form=True)
+    r = json.loads(r) if isinstance(r, str) else r
+    egress = (r or {}).get("egress") or {}
+    print(json.dumps({"success": bool(r and r.get("success")), "delay": r.get("delay") if r else None,
+                      "warp": egress.get("warp"), "error": (r or {}).get("error", "")[:120]}))
+    return bool(r and r.get("success"))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("mode", choices=["facts", "check", "apply", "warp"])
+    p.add_argument("mode", choices=["facts", "check", "apply", "warp", "test"])
     p.add_argument("spec", nargs="?")
     p.add_argument("--db")
     p.add_argument("--api")
@@ -317,6 +333,8 @@ def main():
     if a.mode == "warp":
         print(json.dumps(warp(panel)))
         return
+    if a.mode == "test":
+        sys.exit(0 if test_outbound(panel, a.spec or "warp") else 1)
     if a.mode == "facts":
         print(json.dumps(facts(panel)))
         return

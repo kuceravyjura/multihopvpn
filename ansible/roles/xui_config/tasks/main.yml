@@ -50,6 +50,19 @@
     - name: Inbounds and template
       ansible.builtin.include_tasks: apply.yml
 
+    # A new WARP account carries traffic only after about a minute at Cloudflare (2026-11-30).
+    - name: WARP carries traffic
+      ansible.builtin.command:
+        argv: [python3, /usr/local/lib/homelab-xui_apply.py, test, warp, --api, "{{ xui_api }}"]
+      environment: {XUI_TOKEN: "{{ xui_token }}"}
+      register: _xui_warp_test
+      until: _xui_warp_test.rc == 0
+      retries: 12
+      delay: 15
+      changed_when: false
+      check_mode: false
+      when: xui_warp_inbounds | length > 0
+
 # --- then the entry server ------------------------------------------------------------------------
 - name: Entry server
   when: xui_role == 'entry'
