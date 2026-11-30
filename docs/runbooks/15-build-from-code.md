@@ -2,7 +2,9 @@
 
 **Result:** two empty Debian 13 VMs become a working two-hop chain in one Ansible run, with no
 backup and no clicks in a panel (ADR 0011). First full run 2026-11-30: **9 min 3 s**; with AdGuard
-the same day: **9 min 18 s**. A second run changes nothing except closing root's SSH key login.
+the same day: **9 min 18 s**; with the test user: **9 min 41 s**, after which a client using the
+generated VLESS link and WireGuard config reached the internet through the chain. A second run
+changes nothing except closing root's SSH key login.
 
 | VM | Plays | Size | Address |
 |---|---|---|---|
