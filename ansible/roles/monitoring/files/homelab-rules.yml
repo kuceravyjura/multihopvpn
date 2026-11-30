@@ -125,20 +125,30 @@ groups:
           summary: "Server 1's users can't open {{ $labels.site }}, Lithuania can: add it to the relay list (/check {{ $labels.site }})"
 
       # Changes compared with a day ago, for information: what to add to or drop from the relay list.
+      # Not counted as a Russian block: a site that answers 403/451 (it refuses Russian addresses
+      # itself, e.g. OpenAI). "A day ago" means the whole hour then, not one sample: on 2026-11-25 a
+      # single odd answer from chatgpt.com a day earlier raised a false alarm.
       - alert: SiteNowBlockedInRussia
         expr: |
-          homelab_reach_up{host="s1-msk", path="direct"} == 0
-          and homelab_reach_up{host="s1-msk", path="direct"} offset 1d == 1
+          (
+            homelab_reach_up{host="s1-msk", path="direct"} == 0
+            unless on(site) homelab_reach_result{host="s1-msk", path="direct", result="refused"} == 1
+          )
+          and on(site) min_over_time(homelab_reach_up{host="s1-msk", path="direct"}[1h] offset 1d) == 1
         for: 30m
         labels:
           severity: info
         annotations:
           summary: "{{ $labels.site }} became blocked directly from Moscow (it worked a day ago)"
 
+      # Same rules the other way: closed for the whole hour a day ago, and not merely refusing.
       - alert: SiteNowOpenInRussia
         expr: |
-          homelab_reach_up{host="s1-msk", path="direct"} == 1
-          and homelab_reach_up{host="s1-msk", path="direct"} offset 1d == 0
+          (
+            homelab_reach_up{host="s1-msk", path="direct"} == 1
+            and on(site) max_over_time(homelab_reach_up{host="s1-msk", path="direct"}[1h] offset 1d) == 0
+          )
+          unless on(site) (homelab_reach_result{host="s1-msk", path="direct", result="refused"} offset 1d) == 1
         for: 30m
         labels:
           severity: info
