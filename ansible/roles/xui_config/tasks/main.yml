@@ -19,6 +19,7 @@
     owner: root
     group: root
     mode: "0700"
+  check_mode: false     # --check needs it too; placing it changes nothing in the panel
 
 # --- exit server first ----------------------------------------------------------------------------
 - name: Exit server
@@ -61,7 +62,9 @@
       delay: 15
       changed_when: false
       check_mode: false
-      when: xui_warp_inbounds | length > 0
+      # Not in --check: the test opens a second WireGuard session with the same key, which may
+      # disturb real users' WARP traffic for a moment on a live server.
+      when: xui_warp_inbounds | length > 0 and not ansible_check_mode
 
 # --- then the entry server ------------------------------------------------------------------------
 - name: Entry server
