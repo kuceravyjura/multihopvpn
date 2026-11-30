@@ -93,6 +93,13 @@ keeps it queued up to 24 h, then marks it failed; re-run any time).
   in its own shell: `wsl.exe` re-splits arguments with spaces, and the CI distro cannot start in a
   Windows folder, so `--cd ~`); the key added on both servers (one line each, no restart); SSH from
   the runner to both servers works.
+- **Found and fixed on the way (2026-11-30/12-01):** uploads from WSL through the Windows tunnel
+  stalled above ~300 KB (Ansible tasks froze): segmentation offload off, set at every start by a
+  unit from `ci-bootstrap.sh`. And the PC's Windows checkout had turned the deployed `.py`/rules
+  files into CRLF, so the servers held CRLF copies and the runner (a Linux checkout) disagreed:
+  `.gitattributes` extended, the PC's files refreshed, both servers redeployed (monitoring,
+  exporter, reach, bot; Xray untouched). Since then the runner's `site.yml -l s2-lt --check` takes
+  169 s and PC and runner see the same.
 
 ## Stage 3: the runner itself (same for both; me + you)
 
