@@ -93,9 +93,31 @@ the decoy site on the exit, Russia's block list, then `xui_config`:
   after 1.5 s. Production covers that hop every day (the `s2-doh` probe; `srv1-moscow` in AdGuard's
   query log). In the lab the entry also trusts the exit's self-signed certificate
   (`xui_pin_exit_name`), as real servers trust Let's Encrypt.
-- Production adopts the role only after `--check` shows no differences there; its panels have no
-  `/root/.homelab/xui-panel.json` yet, and the role refuses to take over a panel that already has
-  inbounds without it.
+- Production adopts the role server by server (below).
+
+## Production adoption
+
+A panel that existed before ADR 0011 keeps its login; it only gets a build token and the file the
+role reads. The role refuses to take over a panel that has inbounds but no such file.
+
+1. Offline first: `ansible-playbook xui-compare.yml -l s1-msk,s2-lt -e entry_db=… -e exit_db=…` on the
+   newest nightly backups → "no differences" for both (2026-11-30: yes; users and routing unchanged
+   since 25 Nov).
+2. On the server (root): `x-ui setting -getApiToken -tokenName homelab-build -tokenScope admin`
+   (rotates only a token of that name; the bot's `homelab-bot` stays), then
+   `/root/.homelab/xui-panel.json` (0600) with `base` = `https://127.0.0.1:<webPort><webBasePath>`,
+   `port`, `path`, `token`; `password: null` (the login is not stored).
+3. `ansible-playbook site.yml -l <host> --tags xui_config --check -e xui_config_enabled=true` → the
+   apply step reports no change. In check mode the role only places its script and spec file; the
+   WARP test is skipped (a second WireGuard session with the same key could disturb users).
+
+| Server | Login file | `--check` | Role on in normal runs |
+|---|---|---|---|
+| Server 2 | 2026-11-30 (Xray not restarted; bot token untouched) | no differences | not yet |
+| Server 1 | – | – | – |
+
+Seen on Server 2: an older admin-scope token `rutest` exists besides `homelab-bot` and
+`homelab-build`; unknown use, left alone (delete it in the panel if not needed).
 
 ## Found by the first builds (fixed)
 
