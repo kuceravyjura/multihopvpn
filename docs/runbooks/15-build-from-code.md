@@ -48,8 +48,13 @@ ansible-playbook site.yml -l lab -e ansible_user=root -e ssh_permit_root_login=p
 ansible-playbook site.yml -l lab                                                                    # as ops: only closes root login
 ```
 
-What the run does, in order: base roles (users, SSH, firewall, node exporter), 3x-ui, decoy site
-on the exit, Russia's block list, then `xui_config`:
+What the run does, in order: base roles (users, SSH, firewall, node exporter), 3x-ui, AdGuard and
+the decoy site on the exit, Russia's block list, then `xui_config`:
+- AdGuard from `roles/adguard/templates/AdGuardHome.yaml.j2` (`adguard_from_template`): the same
+  upstreams, filters, TLS ports and DoH-through-nginx as Server 2; allowed: loopback, private
+  ranges, ClientID `srv1-moscow`. Admin login generated once: `/root/.homelab/adguard.json`.
+  Compared with Server 2's real config: 20/20 settings identical; only Server 2 has its personal
+  parts (4 specific addresses, 1 blocked host, 2 custom rules, 5 named devices, Russian UI);
 - each panel gets a new login, secret path and admin API token, kept in
   `/root/.homelab/xui-panel.json` (root only, never in git; `sudo cat` it to log in);
 - the exit: WARP account (registered once), relay inbound 1111 with its one client, user
@@ -65,11 +70,18 @@ on the exit, Russia's block list, then `xui_config`:
   public IP cannot tell the paths apart).
 - WARP: exit panel → Xray → outbound `warp` → test (or `POST /panel/api/xray/testOutbound`):
   `warp: on`.
+- DNS: from home `https://192.168.0.72:3452/dns-query?dns=…` → 200, other paths → the decoy's 404;
+  from vm-entry, `curl https://exit.homelab.test:3452/dns-query/srv1-moscow?dns=…` (certificate
+  checked) → 200, and AdGuard's query log shows client ID `srv1-moscow` with the entry's address.
 
 ## Known gaps (next steps of ADR 0011)
 
-- No AdGuard on the exit yet (its config is still restore-only): the entry's DNS falls back to
-  1.1.1.1 after 1.5 s.
+- The entry's DNS **through the relay** cannot work in a LAN lab: the exit's Xray would have to
+  connect to its own address, which here is private, and private destinations are blocked on
+  purpose (`geoip:private`, freedom's final rules). So in the lab the entry falls back to 1.1.1.1
+  after 1.5 s. Production covers that hop every day (the `s2-doh` probe; `srv1-moscow` in AdGuard's
+  query log). In the lab the entry also trusts the exit's self-signed certificate
+  (`xui_pin_exit_name`), as real servers trust Let's Encrypt.
 - No test user and no client config printed at the end.
 - Production adopts the role only after `--check` shows no differences there; its panels have no
   `/root/.homelab/xui-panel.json` yet, and the role refuses to take over a panel that already has

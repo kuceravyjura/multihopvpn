@@ -97,5 +97,47 @@
         line: "{{ hostvars[xui_exit_host].xui_public_address }} {{ hostvars[xui_exit_host].decoy_domain }}"
       when: xui_pin_exit_name | default(false)
 
+    # Likewise for its certificate: real servers have a public CA's, the lab a self-signed one, which
+    # Xray's DoH to AdGuard (through the relay) would refuse. Trust exactly that certificate.
+    - name: The exit server's certificate, where no public CA signed it (lab)
+      when: xui_pin_exit_name | default(false)
+      block:
+        - name: Read it on the exit server
+          ansible.builtin.slurp:
+            src: "/etc/letsencrypt/live/{{ hostvars[xui_exit_host].decoy_domain }}/fullchain.pem"
+          delegate_to: "{{ xui_exit_host }}"
+          register: _xui_exit_cert
+
+        - name: Trust it here
+          ansible.builtin.copy:
+            content: "{{ _xui_exit_cert.content | b64decode }}"
+            dest: /usr/local/share/ca-certificates/homelab-exit.crt
+            owner: root
+            group: root
+            mode: "0644"
+          register: _xui_ca
+
+        - name: Update the trust store
+          ansible.builtin.command: update-ca-certificates
+          when: _xui_ca is changed
+          changed_when: true
+
+        - name: Restart the panel (Xray reads the trust store at start)
+          ansible.builtin.systemd_service:
+            name: x-ui
+            state: restarted
+          when: _xui_ca is changed
+
+        - name: Panel answers again
+          ansible.builtin.uri:
+            url: "{{ xui_api }}/panel/api/server/status"
+            headers: {Authorization: "Bearer {{ xui_token }}"}
+          register: _xui_up
+          until: _xui_up.status == 200
+          retries: 20
+          delay: 2
+          when: _xui_ca is changed
+          no_log: true
+
     - name: Inbounds and template
       ansible.builtin.include_tasks: apply.yml

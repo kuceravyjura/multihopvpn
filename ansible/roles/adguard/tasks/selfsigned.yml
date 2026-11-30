@@ -26,8 +26,10 @@
 
     - name: Generate the pair if missing
       ansible.builtin.command:
-        argv: [openssl, req, -x509, -newkey, "rsa:2048", -nodes, -days, "365",
-               -subj, "/CN=staging", -keyout, "{{ _adguard_tls.private_key_path }}",
-               -out, "{{ _adguard_tls.certificate_path }}"]
+        # Same kind of pair the decoy site makes (it shares these paths on a built server).
+        argv: [openssl, req, -x509, -newkey, ec, -pkeyopt, "ec_paramgen_curve:prime256v1", -nodes,
+               -days, "365", -subj, "/CN={{ _adguard_tls.server_name | default('staging', true) }}",
+               -addext, "subjectAltName=DNS:{{ _adguard_tls.server_name | default('staging', true) }}",
+               -keyout, "{{ _adguard_tls.private_key_path }}", -out, "{{ _adguard_tls.certificate_path }}"]
         creates: "{{ _adguard_tls.certificate_path }}"
       notify: Restart AdGuard Home

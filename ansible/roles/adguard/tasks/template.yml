@@ -1,0 +1,45 @@
+---
+# First config for a server built from code (ADR 0011). Runs only when there is no config yet,
+# so AdGuard's own later changes are never overwritten.
+- name: Folder for what the build generates
+  ansible.builtin.file:
+    path: /root/.homelab
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: AdGuard login made before?
+  ansible.builtin.stat:
+    path: /root/.homelab/adguard.json
+  register: _adguard_login_file
+
+- name: New admin login (the hash is made here, on the control node)
+  when: not _adguard_login_file.stat.exists
+  vars:
+    _pw: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=24) }}"
+  ansible.builtin.copy:
+    content: "{{ {'username': 'admin', 'password': _pw, 'hash': _pw | password_hash('bcrypt')} | to_nice_json }}"
+    dest: /root/.homelab/adguard.json
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Read the login
+  ansible.builtin.slurp:
+    src: /root/.homelab/adguard.json
+  register: _adguard_login_raw
+  no_log: true
+
+- name: Write the config
+  ansible.builtin.template:
+    src: AdGuardHome.yaml.j2
+    dest: "{{ adguard_dir }}/AdGuardHome.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    _adguard_login: "{{ _adguard_login_raw.content | b64decode | from_json }}"
+  no_log: true
+  notify: Restart AdGuard Home

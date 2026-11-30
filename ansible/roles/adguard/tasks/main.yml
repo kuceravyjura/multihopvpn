@@ -66,6 +66,10 @@
   when: adguard_restore_config | length > 0 and not _adguard_cfg.stat.exists
   notify: Restart AdGuard Home
 
+- name: Config from the template (build from code, only when there is none)
+  ansible.builtin.include_tasks: template.yml
+  when: adguard_from_template and adguard_restore_config | length == 0 and not _adguard_cfg.stat.exists
+
 - name: Self-signed certificate where the restored one is missing
   ansible.builtin.include_tasks: selfsigned.yml
   when: adguard_selfsigned_if_missing

@@ -1,0 +1,55 @@
+# Written once by Ansible (role adguard, adguard_from_template; ADR 0011). AdGuard owns this file
+# afterwards: it fills in its own defaults and rewrites it when settings change in its UI.
+http:
+  address: 0.0.0.0:3000              # the firewall keeps it on the management side
+  session_ttl: 720h
+users:
+  - name: {{ _adguard_login.username }}
+    password: {{ _adguard_login.hash }}
+auth_attempts: 5
+block_auth_min: 15
+language: en
+dns:
+  bind_hosts: [0.0.0.0]              # plain DNS on 53 stays closed to the internet (firewall)
+  port: 53
+  ratelimit: 20
+  refuse_any: true
+  upstream_dns: {{ adguard_upstreams | to_json }}
+  bootstrap_dns: {{ adguard_bootstrap | to_json }}
+  upstream_mode: parallel
+  allowed_clients: {{ (['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'] + adguard_allowed_extra + adguard_client_ids) | to_json }}
+  blocked_hosts: [version.bind, id.server, hostname.bind]
+  # nginx passes DoH from 127.0.0.1 with X-Real-IP: AdGuard sees each client's own address.
+  trusted_proxies: ["127.0.0.0/8", "::1/128"]
+  cache_enabled: true
+  cache_size: 4194304
+tls:
+  enabled: true
+  server_name: {{ adguard_server_name }}
+  force_https: false
+  port_https: 0                      # DoH comes through nginx (adguard_doh_via_nginx)
+  port_dns_over_tls: {{ adguard_port_dot }}
+  port_dns_over_quic: {{ adguard_port_doq }}
+  allow_unencrypted_doh: true
+  certificate_path: {{ adguard_cert }}
+  private_key_path: {{ adguard_key }}
+filters:
+  - {enabled: true, url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt", name: AdGuard DNS filter, id: 1}
+  - {enabled: false, url: "https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt", name: AdAway Default Blocklist, id: 2}
+clients:
+  persistent:
+{% for cid in adguard_client_ids %}
+    - name: {{ cid }}
+      ids: [{{ cid }}]
+      use_global_settings: true        # global filtering applies (as on Server 2)
+      filtering_enabled: false
+      use_global_blocked_services: true
+{% endfor %}
+querylog:
+  enabled: true
+  file_enabled: true
+  interval: 6h
+statistics:
+  enabled: true
+  interval: 24h
+schema_version: 32

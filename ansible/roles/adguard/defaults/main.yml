@@ -13,6 +13,25 @@ adguard_upgrade: false
 # It holds the admin password hash and client names, so it comes from backups/, never git.
 adguard_restore_config: ""
 
+# Build from code (ADR 0011): with no config and nothing to restore, write one from the template.
+# The admin login is generated once and kept in /root/.homelab/adguard.json (root only).
+# Personal parts (custom rules, per-device client names) are not in the template.
+adguard_from_template: false
+adguard_server_name: "{{ decoy_domain | default('') }}"
+adguard_cert: "/etc/letsencrypt/live/{{ adguard_server_name }}/fullchain.pem"   # the decoy site's
+adguard_key: "/etc/letsencrypt/live/{{ adguard_server_name }}/privkey.pem"
+adguard_upstreams:
+  - https://dns10.quad9.net/dns-query
+  - https://freedns.controld.com/p0
+  - https://dns.quad9.net/dns-query
+adguard_bootstrap: [9.9.9.10, 149.112.112.10, "2620:fe::10", "2620:fe::fe:10"]
+# Who may ask: loopback, private ranges (VPN users' addresses inside Xray), and ClientIDs such as
+# the entry server's DoH path (/dns-query/srv1-moscow, ADR 0004). Plus anything host-specific.
+adguard_client_ids: [srv1-moscow]
+adguard_allowed_extra: []
+adguard_port_dot: 853
+adguard_port_doq: 3452
+
 # Staging only: self-signed pair at the TLS paths in the restored config, if they are missing.
 adguard_selfsigned_if_missing: false
 
