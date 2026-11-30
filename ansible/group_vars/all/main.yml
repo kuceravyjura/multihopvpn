@@ -11,6 +11,8 @@ admin_user: ops
 # OpenSSH format (ssh-ed25519 AAAA...). Drop the comment part if it holds your email.
 admin_ssh_public_keys:
   - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJRGu1eDVcG4K+PcF6MzsHBYiH9sE93eICqRpu9vGVil"
+  # The CI runner (ADR 0012, homelab-ci WSL distro); made inside it by scripts/ci-bootstrap.sh.
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBv/Lun8yJ5VD4ik39BzjyR1dDzHobtFCZWz+zGnodZe"
 
 ssh_port: 22
 

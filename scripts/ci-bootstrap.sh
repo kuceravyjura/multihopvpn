@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# First setup inside the CI runner's machine (ADR 0012), as root. Safe to run again.
+# Option A (WSL distro, which cannot read Windows files): pipe it in from Windows:
+#   wsl -d homelab-ci -u root -- bash -s < scripts/ci-bootstrap.sh
+# Other options: copy it over and run it as root.
+#
+# Installs git and Ansible for the runner user (gha), clones this repository into ~gha/homelab,
+# installs the Ansible collections, makes gha's own SSH key (printed: it goes into
+# admin_ssh_public_keys) and records the servers' host keys. The vault password is copied in by
+# the owner, separately (runbook 16).
+set -euo pipefail
+U=gha
+REPO_URL=https://github.com/kuceravyjura/multihopvpn.git
+H=$(getent passwd "$U" | cut -d: -f6)
+[ -n "$H" ] || { echo "user $U missing (scripts/New-CiWsl.ps1 creates it)"; exit 1; }
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q >/dev/null
+apt-get install -y -q --no-install-recommends git pipx python3-venv openssh-client ca-certificates >/dev/null
+echo "packages: git $(git --version | cut -d' ' -f3), pipx $(pipx --version)"
+
+as_u() { runuser -u "$U" -- env HOME="$H" PATH="$H/.local/bin:/usr/bin:/bin" "$@"; }
+
+as_u pipx list --short 2>/dev/null | grep -q '^ansible-core ' || as_u pipx install --quiet ansible-core
+echo "ansible: $(as_u ansible --version | head -1)"
+
+if [ -d "$H/homelab/.git" ]; then as_u git -C "$H/homelab" pull -q --ff-only; else as_u git clone -q "$REPO_URL" "$H/homelab"; fi
+echo "repository: $(as_u git -C "$H/homelab" log --oneline -1)"
+as_u bash -c "cd '$H/homelab/ansible' && ansible-galaxy collection install -r requirements.yml >/dev/null" && echo "collections: installed"
+
+install -d -m 700 -o "$U" -g "$U" "$H/.ssh" "$H/.ansible"
+[ -f "$H/.ssh/id_ed25519" ] || as_u ssh-keygen -q -t ed25519 -N '' -C "homelab-ci runner" -f "$H/.ssh/id_ed25519"
+# The servers' host keys, read over the management tunnel (which authenticates the servers).
+as_u bash -c "ssh-keyscan -T 5 -t ed25519 10.99.0.11 10.99.0.12 2>/dev/null | sort -u > '$H/.ssh/known_hosts'"
+echo "known hosts: $(wc -l < "$H/.ssh/known_hosts") server(s)"
+echo "vault password file: $([ -s "$H/.ansible/homelab-vault-pass" ] && echo present || echo 'missing (copy it in: runbook 16)')"
+echo "runner's public SSH key (for admin_ssh_public_keys):"
+cut -d' ' -f1,2 "$H/.ssh/id_ed25519.pub"
