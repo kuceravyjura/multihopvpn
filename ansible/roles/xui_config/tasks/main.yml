@@ -1,0 +1,101 @@
+---
+# ADR 0011: the panel's structure from code. Order matters: the exit server is built in the
+# block before the entry server's block (Ansible runs each task on all hosts before the next),
+# and the entry server always asks the exit server's panel for the relay, so `-l vm-entry` works too.
+- name: Chain position is set
+  ansible.builtin.assert:
+    that: xui_role in ['entry', 'exit']
+    fail_msg: "{{ inventory_hostname }} is in neither xray_entry nor xray_exit"
+    quiet: true
+
+# --- panel login, path and API token: made once per server, kept on the server only --------------
+- name: Panel login made once
+  ansible.builtin.include_tasks: login.yml
+
+- name: The apply script
+  ansible.builtin.copy:
+    src: xui_apply.py
+    dest: /usr/local/lib/homelab-xui_apply.py
+    owner: root
+    group: root
+    mode: "0700"
+
+# --- exit server first ----------------------------------------------------------------------------
+- name: Exit server
+  when: xui_role == 'exit'
+  block:
+    - name: WARP account (registered once, kept afterwards)
+      ansible.builtin.command:
+        argv: [python3, /usr/local/lib/homelab-xui_apply.py, warp, --api, "{{ xui_api }}"]
+      environment: {XUI_TOKEN: "{{ xui_token }}"}
+      register: _xui_warp
+      changed_when: "'registered' in _xui_warp.stderr"
+      check_mode: false
+      no_log: true
+
+    - name: What the panel has
+      ansible.builtin.command:
+        argv: [python3, /usr/local/lib/homelab-xui_apply.py, facts, --api, "{{ xui_api }}"]
+      environment: {XUI_TOKEN: "{{ xui_token }}"}
+      register: _xui_facts
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Keep it (WARP from the registration if the template has none yet)
+      ansible.builtin.set_fact:
+        xui_facts: "{{ (_xui_facts.stdout | from_json) | combine({'warp': _xui_warp.stdout | from_json}) }}"
+      no_log: true
+
+    - name: Inbounds and template
+      ansible.builtin.include_tasks: apply.yml
+
+# --- then the entry server ------------------------------------------------------------------------
+- name: Entry server
+  when: xui_role == 'entry'
+  block:
+    - name: The exit server's panel login
+      ansible.builtin.slurp:
+        src: /root/.homelab/xui-panel.json
+      delegate_to: "{{ xui_exit_host }}"
+      register: _xui_exit_panel
+      no_log: true
+
+    - name: The exit server's relay inbound, read on the exit server
+      ansible.builtin.command:
+        argv: [python3, /usr/local/lib/homelab-xui_apply.py, facts, --api, "{{ _p.base }}"]
+      environment: {XUI_TOKEN: "{{ _p.token }}"}
+      vars:
+        _p: "{{ _xui_exit_panel.content | b64decode | from_json }}"
+      delegate_to: "{{ xui_exit_host }}"
+      register: _xui_facts_of_exit
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: What this panel has
+      ansible.builtin.command:
+        argv: [python3, /usr/local/lib/homelab-xui_apply.py, facts, --api, "{{ xui_api }}"]
+      environment: {XUI_TOKEN: "{{ xui_token }}"}
+      register: _xui_facts
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Keep both
+      ansible.builtin.set_fact:
+        xui_facts: "{{ _xui_facts.stdout | from_json }}"
+        xui_facts_exit: "{{ _xui_facts_of_exit.stdout | from_json }}"
+      no_log: true
+
+    # The relay dials the exit server by name. Real servers have a DNS record; the lab's made-up
+    # .test name gets one in /etc/hosts instead.
+    - name: The exit server's name, where public DNS has none (lab)
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '\s{{ hostvars[xui_exit_host].decoy_domain | regex_escape }}$'
+        line: "{{ hostvars[xui_exit_host].xui_public_address }} {{ hostvars[xui_exit_host].decoy_domain }}"
+      when: xui_pin_exit_name | default(false)
+
+    - name: Inbounds and template
+      ansible.builtin.include_tasks: apply.yml

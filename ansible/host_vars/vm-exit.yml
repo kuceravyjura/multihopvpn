@@ -1,0 +1,10 @@
+---
+# Lab copy of the exit server (Server 2): Debian 13, 1 vCPU / 1 GB (ADR 0011, runbook 15).
+firewall_public_tcp: [80, 443, 1111, 8443]
+firewall_mgmt_tcp: "{{ [xui_panel_port] }}"
+
+# The decoy site is the relay's camouflage (ADR 0006). A LAN VM has no public name, so it gets a
+# made-up one under .test (never resolves on the internet) and a self-signed certificate.
+decoy_enabled: true
+decoy_domain: exit.homelab.test
+decoy_selfsigned_if_missing: true

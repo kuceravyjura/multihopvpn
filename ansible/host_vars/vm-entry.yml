@@ -1,0 +1,13 @@
+---
+# Lab copy of the entry server (Server 1): Debian 13, 1 vCPU / 512 MB (ADR 0011, runbook 15).
+zram_enabled: true
+zram_size_mb: 256
+
+firewall_public_tcp: [8443, 11139]
+firewall_mgmt_tcp: "{{ [xui_panel_port] }}"
+
+xui_exit_host: vm-exit
+xui_pin_exit_name: true   # exit.homelab.test exists in no DNS: /etc/hosts instead
+
+# Russia's block list must exist before Xray starts: the relay rule names ext:geosite_RU.dat.
+geodata_enabled: true

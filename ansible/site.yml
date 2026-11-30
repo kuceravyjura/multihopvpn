@@ -15,6 +15,7 @@
       tags: [hardening]
     - role: wg_mgmt
       tags: [wg_mgmt]
+      when: inventory_hostname in groups['wg_mgmt']   # the lab VMs use the LAN instead
     - role: firewall
       tags: [firewall]
     - role: node_exporter
@@ -46,6 +47,9 @@
     - role: geodata             # nightly block-list refresh for Xray (ADR 0008)
       tags: [geodata]
       when: geodata_enabled | default(false)
+    - role: xui_config          # panel structure from code (ADR 0011); after geodata (block list)
+      tags: [xui_config]
+      when: xui_config_enabled | default(false)
     - role: reach               # website reachability agent (ADR 0007)
       tags: [reach]
       when: reach_enabled | default(false)

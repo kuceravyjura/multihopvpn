@@ -8,6 +8,7 @@
 | `firewall` | ready | nftables in its own `inet homelab` table, Docker-safe, auto-rollback |
 | `node_exporter` | ready | Prometheus node exporter bound to the mgmt address |
 | `xui` | phase 3–5 | Pinned 3x-ui install, restore `x-ui.db` from backup |
+| `xui_config` | ADR 0011 | Panel structure from code: login, inbounds, relay, routing, WARP (keys generated, kept) |
 | `adguard` | phase 3–4 | AdGuard Home, DoH with ClientIDs, plain DNS on localhost/Docker only |
 | `backup` | phase 7 | restic nightly to home + offsite, retention, restore test |
 

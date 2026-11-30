@@ -7,7 +7,7 @@
   vars:
     _exit: "{{ hostvars[xui_exit_host] }}"
     _spec: "{{ _exit.xui_inbounds | selectattr('relay', 'defined') | selectattr('relay') | first }}"
-    _have: "{{ _exit.xui_facts.inbounds[_spec.tag] }}"
+    _have: "{{ (xui_facts_exit | default(_exit.xui_facts)).inbounds[_spec.tag] }}"
   ansible.builtin.set_fact:
     xui_relay:
       address: "{{ _exit.xui_public_address }}"

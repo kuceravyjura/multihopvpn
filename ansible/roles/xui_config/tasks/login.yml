@@ -1,0 +1,84 @@
+---
+# The panel's login, secret path and an admin-scope API token: generated on the first build,
+# kept in /root/.homelab/xui-panel.json (root only) and never in git. A panel restored from a
+# backup or built before ADR 0011 has no such file: make it by hand (runbook 15) before using
+# this role there, so its existing login is not replaced.
+- name: Folder for what the build generates
+  ansible.builtin.file:
+    path: /root/.homelab
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Panel login made before?
+  ansible.builtin.stat:
+    path: /root/.homelab/xui-panel.json
+  register: _xui_login_file
+
+- name: First build of this panel
+  when: not _xui_login_file.stat.exists
+  block:
+    - name: Refuse to take over a panel that already has inbounds
+      ansible.builtin.command:
+        argv: [sqlite3, /etc/x-ui/x-ui.db, "select count(*) from inbounds;"]
+      register: _xui_count
+      changed_when: false
+      failed_when: _xui_count.stdout | trim != '0'
+
+    - name: New login, path and token
+      ansible.builtin.set_fact:
+        _xui_new:
+          username: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_lowercase', 'digits'], length=10) }}"
+          password: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=24) }}"
+          path: "/{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_lowercase', 'digits'], length=16) }}/"
+          port: "{{ xui_panel_port }}"
+      no_log: true
+
+    - name: Set them in the panel
+      ansible.builtin.command:
+        argv: [/usr/local/x-ui/x-ui, setting, -port, "{{ _xui_new.port }}", -username, "{{ _xui_new.username }}",
+               -password, "{{ _xui_new.password }}", -webBasePath, "{{ _xui_new.path }}"]
+      changed_when: true
+      no_log: true
+
+    - name: API token for the build (scope admin)
+      ansible.builtin.command:
+        argv: [/usr/local/x-ui/x-ui, setting, -getApiToken, -tokenName, homelab-build, -tokenScope, admin]
+      register: _xui_token
+      changed_when: true
+      no_log: true
+
+    - name: Keep them (root only)
+      ansible.builtin.copy:
+        content: "{{ _xui_new | combine({'token': _xui_token.stdout_lines | last | regex_replace('^apiToken:\\s*', '') | trim,
+                                          'base': 'http://127.0.0.1:' ~ _xui_new.port ~ (_xui_new.path | regex_replace('/$', ''))})
+                     | to_nice_json }}"
+        dest: /root/.homelab/xui-panel.json
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Restart the panel on its new port and path
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: restarted
+
+- name: Read login, path and token
+  ansible.builtin.slurp:
+    src: /root/.homelab/xui-panel.json
+  register: _xui_panel_raw
+  no_log: true
+
+- name: Panel API address and token
+  ansible.builtin.set_fact:
+    xui_api: "{{ (_xui_panel_raw.content | b64decode | from_json).base }}"
+    xui_token: "{{ (_xui_panel_raw.content | b64decode | from_json).token }}"
+  no_log: true
+
+- name: Panel answers
+  ansible.builtin.wait_for:
+    port: "{{ (_xui_panel_raw.content | b64decode | from_json).port }}"
+    host: 127.0.0.1
+    timeout: 30

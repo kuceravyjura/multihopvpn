@@ -6,10 +6,14 @@
       short IDs, XHTTP path and (relay) client UUID; the WARP outbound's account.
   xui_apply.py check  SPEC.json  --db x-ui.db | --api URL --token T
       What would change. Exit 0 = nothing, 2 = differences. Changes nothing.
+  xui_apply.py warp   --api URL --token T
+      The WARP account as JSON: the one in the Xray template if there is one, else a new
+      registration through the panel (keys made by Xray). "registered" on stderr when new.
   xui_apply.py apply  SPEC.json  --api URL --token T
       Create missing inbounds (new keys), correct the managed fields of existing ones (keys,
       paths and clients kept), replace the Xray template if it differs (then restart Xray).
 
+The token can come from the environment (XUI_TOKEN) instead of --token, to keep it out of ps.
 SPEC = {"inbounds": [{tag, kind, port, ...}], "template": {...} | null}
 kinds: vless-reality-tcp, vless-reality-xhttp, socks-local.
 Never touched: inbounds not in SPEC (users' WireGuard inbounds), any inbound's client list
@@ -18,8 +22,11 @@ import argparse
 import json
 import secrets
 import sqlite3
+import os
 import ssl
+import subprocess
 import sys
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -84,6 +91,10 @@ class Api:
         x = o.get("xraySetting")
         return json.loads(x) if isinstance(x, str) else x
 
+    def x25519(self):
+        k = self.call("/server/getNewX25519Cert")
+        return k["privateKey"], k["publicKey"]
+
 
 def _js(v):
     return v if isinstance(v, dict) else json.loads(v or "{}")
@@ -94,13 +105,17 @@ def _inbound(r):
     return r
 
 
-# --- what the code wants ------------------------------------------------------------------------
-def x25519():
-    """Reality key pair. Uses cryptography if present, else the xray binary shipped with 3x-ui."""
-    import subprocess
-    out = subprocess.run(["/usr/local/x-ui/bin/xray-linux-amd64", "x25519"], capture_output=True, text=True, check=True).stdout
+XRAY = "/usr/local/x-ui/bin/xray-linux-amd64"
+
+
+def wg_keys():
+    """WireGuard key pair from Xray (`xray wg`: first line private, second public)."""
+    out = subprocess.run([XRAY, "wg"], capture_output=True, text=True, check=True).stdout
     vals = [ln.split(":", 1)[1].strip() for ln in out.splitlines() if ":" in ln]
-    return vals[0], vals[1]          # private, public (Xray prints "PrivateKey:" then "Password:" / public)
+    return vals[0], vals[1]
+
+
+# --- what the code wants ------------------------------------------------------------------------
 
 
 def short_ids():
@@ -112,7 +127,7 @@ def sniffing(spec):
             "metadataOnly": bool(spec.get("sniffing_route_only", False)), "routeOnly": bool(spec.get("sniffing_route_only", False))}
 
 
-def build(spec, have=None):
+def build(spec, have=None, keygen=None):
     """Full inbound for spec. Generated values come from `have` (the existing inbound) if present."""
     k = spec["kind"]
     if k == "socks-local":
@@ -123,7 +138,7 @@ def build(spec, have=None):
     if old.get("privateKey"):
         priv, pub, sids = old["privateKey"], old.get("settings", {}).get("publicKey", ""), old.get("shortIds", [])
     else:
-        (priv, pub), sids = x25519(), short_ids()
+        (priv, pub), sids = keygen(), short_ids()
     stream = {"network": "tcp" if k == "vless-reality-tcp" else "xhttp", "security": "reality", "externalProxy": [],
               "realitySettings": {"show": False, "xver": 0, "target": spec["target"], "serverNames": spec["names"],
                                   "privateKey": priv, "minClientVer": "", "maxClientVer": "", "maxTimediff": 0,
@@ -245,7 +260,7 @@ def apply(spec, api):
     restart = False
     for what, s, cur, d in changes:
         if what == "add":
-            api.call("/inbounds/add", to_api(build(s)))
+            api.call("/inbounds/add", to_api(build(s, None, api.x25519)))
         elif what == "update":
             want = build(s, cur)
             # keep everything the code does not manage (e.g. the panel's own extra fields)
@@ -265,15 +280,43 @@ def apply(spec, api):
     return changes
 
 
+def warp(api):
+    have = facts(api)["warp"]
+    if have and have.get("secret_key"):
+        return have
+    # Registered before but not in the template yet: the panel keeps the account (warp/data) and
+    # fetches its config from Cloudflare (warp/config). Reuse it instead of registering again.
+    data = api.call("/xray/warp/data", {}, form=True)
+    data = json.loads(data) if isinstance(data, str) and data else (data or {})
+    if data.get("private_key"):
+        priv = data["private_key"]
+        r = api.call("/xray/warp/config", {}, form=True)
+        r = json.loads(r) if isinstance(r, str) else r
+        cfg = r.get("config", r)
+    else:
+        priv, pub = wg_keys()
+        r = api.call("/xray/warp/reg", {"privateKey": priv, "publicKey": pub}, form=True)
+        r = json.loads(r) if isinstance(r, str) else r
+        cfg = r["config"]
+        print("registered a new WARP account", file=sys.stderr)
+    cfg = cfg.get("config", cfg)          # the account object holds the WireGuard part under "config"
+    a = cfg["interface"]["addresses"]
+    return {"address": [a["v4"] + "/32", a["v6"] + "/128"], "secret_key": priv,
+            "peer_public_key": cfg["peers"][0]["public_key"]}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("mode", choices=["facts", "check", "apply"])
+    p.add_argument("mode", choices=["facts", "check", "apply", "warp"])
     p.add_argument("spec", nargs="?")
     p.add_argument("--db")
     p.add_argument("--api")
     p.add_argument("--token")
     a = p.parse_args()
-    panel = Db(a.db) if a.db else Api(a.api, a.token)
+    panel = Db(a.db) if a.db else Api(a.api, a.token or os.environ.get("XUI_TOKEN", ""))
+    if a.mode == "warp":
+        print(json.dumps(warp(panel)))
+        return
     if a.mode == "facts":
         print(json.dumps(facts(panel)))
         return
@@ -290,5 +333,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import urllib.parse  # noqa: F401  (form encoding in Api.call)
     main()

@@ -1,6 +1,7 @@
 # ADR 0011: panels built from code, keys generated per build
 
-**Status:** proposed (2026-11-25). Replaces the "backups own the state" part of ADR 0003 for the
+**Status:** accepted; proven in the lab 2026-11-30 (two empty Debian 13 VMs → working chain in one
+run, 9 min; runbook 15). Production not yet adopted. Replaces the "backups own the state" part of ADR 0003 for the
 panels' structure; users stay as ADR 0003 and ADR 0010 describe.
 
 ## Context

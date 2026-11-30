@@ -1,0 +1,27 @@
+---
+- name: Spec from the group_vars description
+  ansible.builtin.include_tasks: spec.yml
+
+- name: Spec file
+  ansible.builtin.copy:
+    content: "{{ xui_spec | to_nice_json }}"
+    dest: /root/.homelab/xui-spec.json
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Bring the panel in line (check mode shows the differences only)
+  ansible.builtin.command:
+    argv: [python3, /usr/local/lib/homelab-xui_apply.py, "{{ 'check' if ansible_check_mode else 'apply' }}",
+           /root/.homelab/xui-spec.json, --api, "{{ xui_api }}"]
+  environment: {XUI_TOKEN: "{{ xui_token }}"}
+  register: _xui_apply
+  check_mode: false
+  changed_when: "'applied' in _xui_apply.stdout or (ansible_check_mode and _xui_apply.rc == 2)"
+  failed_when: _xui_apply.rc not in [0, 2]
+
+- name: What changed
+  ansible.builtin.debug:
+    msg: "{{ _xui_apply.stdout_lines }}"
+  when: _xui_apply is changed

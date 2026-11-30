@@ -1,0 +1,85 @@
+# Runbook 15: build both servers from code (lab)
+
+**Result:** two empty Debian 13 VMs become a working two-hop chain in one Ansible run, with no
+backup and no clicks in a panel (ADR 0011). First full run 2026-11-30: **9 min 3 s**; a second
+run changes nothing except closing root's SSH key login.
+
+| VM | Plays | Size | Address |
+|---|---|---|---|
+| `vm-entry` | Server 1 (entry, group `xray_entry`) | 1 vCPU, 512 MB | 192.168.0.71 |
+| `vm-exit` | Server 2 (exit, group `xray_exit`) | 1 vCPU, 1 GB | 192.168.0.72 |
+
+Group `lab` (`group_vars/lab.yml`): no management tunnel (the LAN plays its part, and the real
+servers' peer lists stay as they are), no dead-man switch, `xui_config_enabled: true`.
+
+## 1. The VMs (once)
+
+1. Debian 13 netinst ISO in `H:\Hyper-V\ISO\` (checked against `SHA512SUMS`).
+2. Administrator PowerShell, from the repo:
+   ```powershell
+   .\homelab-vms\New-LabVm.ps1 -Name vm-entry -MemoryMB 1024 -IsoPath 'H:\Hyper-V\ISO\debian-13.x.x-amd64-netinst.iso'
+   .\homelab-vms\New-LabVm.ps1 -Name vm-exit  -MemoryMB 1024 -IsoPath 'H:\Hyper-V\ISO\debian-13.x.x-amd64-netinst.iso'
+   ```
+   (1 GB for the installer to see the network card; vm-entry goes back to 512 MB in step 5.)
+3. Install as in runbook 03 step 3 (hostname, a normal user, only SSH server + standard
+   utilities).
+4. From WSL, per VM (`<dhcp-ip>` from `ip -br a` on its console, `<user>` = the installer's user):
+   ```bash
+   ssh-copy-id <user>@<dhcp-ip>
+   scp homelab-vms/lab-vm-init.sh <user>@<dhcp-ip>:
+   ssh -t <user>@<dhcp-ip> "su -c 'bash lab-vm-init.sh vm-entry 192.168.0.71 <user>'"   # root password
+   ```
+   It sets the name, the fixed address, `resolv.conf` (Debian 13: `dns-nameservers` needs the
+   resolvconf package) and root's SSH key, then reboots.
+   Tip: the Hyper-V console's "Type clipboard text" mangles text on a non-English layout; use SSH.
+5. Shut both down cleanly, then (administrator PowerShell):
+   ```powershell
+   Set-VMMemory vm-entry -StartupBytes 512MB; Checkpoint-VM vm-entry -SnapshotName clean-install; Checkpoint-VM vm-exit -SnapshotName clean-install; Start-VM vm-entry, vm-exit
+   ```
+
+## 2. Build (every test)
+
+```powershell
+'vm-entry','vm-exit' | ForEach-Object { Restore-VMCheckpoint -VMName $_ -Name clean-install -Confirm:$false; Start-VM $_ }
+```
+```bash
+cd ansible
+ansible-playbook site.yml -l lab -e ansible_user=root -e ssh_permit_root_login=prohibit-password   # new servers: root first
+ansible-playbook site.yml -l lab                                                                    # as ops: only closes root login
+```
+
+What the run does, in order: base roles (users, SSH, firewall, node exporter), 3x-ui, decoy site
+on the exit, Russia's block list, then `xui_config`:
+- each panel gets a new login, secret path and admin API token, kept in
+  `/root/.homelab/xui-panel.json` (root only, never in git; `sudo cat` it to log in);
+- the exit: WARP account (registered once), relay inbound 1111 with its one client, user
+  inbound 8443, WARP routing;
+- the entry: user inbounds 8443 and 11139, the probe inbound, routing through the relay; the relay
+  outbound is filled from the exit panel's live values (key, short ID, path, client UUID).
+
+## 3. Check
+
+- Ports: entry 8443, 11139, 6902 (panel); exit 80, 443, 1111, 8443, 6903 (panel).
+- Relay: from vm-entry, `curl --socks5-hostname 127.0.0.1:10808 https://telegram.org/` → 200, and the
+  exit panel's inbound-1111 traffic counter grows (both VMs share the home address, so the
+  public IP cannot tell the paths apart).
+- WARP: exit panel → Xray → outbound `warp` → test (or `POST /panel/api/xray/testOutbound`):
+  `warp: on`.
+
+## Known gaps (next steps of ADR 0011)
+
+- No AdGuard on the exit yet (its config is still restore-only): the entry's DNS falls back to
+  1.1.1.1 after 1.5 s.
+- No test user and no client config printed at the end.
+- Production adopts the role only after `--check` shows no differences there; its panels have no
+  `/root/.homelab/xui-panel.json` yet, and the role refuses to take over a panel that already has
+  inbounds without it.
+
+## Found by the first builds (fixed)
+
+- x-ui would not start on a fresh server: the unit makes `/etc` read-only (`ProtectSystem=full`)
+  and nothing created `/etc/x-ui`. 3x-ui's own installer does; the role now does too.
+- The 3x-ui archive unpacked as `ops` (uid 1000 in the archive); now root's.
+- `x-ui setting -getApiToken` prints `apiToken: <token>`; the label was stored with the token.
+- The relay dials the exit by name: the lab's `.test` name gets an `/etc/hosts` line on the entry
+  (`xui_pin_exit_name`), where real servers have DNS.
