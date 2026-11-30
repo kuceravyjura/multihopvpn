@@ -1,0 +1,70 @@
+---
+# Build both servers from code on the empty lab VMs (runbook 15, ADR 0011): the strongest check
+# that the code alone gives a working two-hop VPN. Manual only. BEFORE running: reset vm-entry and
+# vm-exit to their "clean-install" checkpoints (admin PowerShell, runbook 15 section 2).
+# Lab only (never the servers); logs stay on the runner, GitHub gets the summary.
+name: lab-build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-build
+  cancel-in-progress: false
+
+env:
+  ANSIBLE_VAULT_PASSWORD_FILE: /home/gha/.ansible/homelab-vault-pass
+  ANSIBLE_COLLECTIONS_PATH: /home/gha/homelab/ansible/collections
+  ANSIBLE_NOCOLOR: "1"
+
+jobs:
+  lab-build:
+    if: github.repository == 'kuceravyjura/multihopvpn'
+    runs-on: [self-hosted, homelab-lan]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ansible collections
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yml -p "$ANSIBLE_COLLECTIONS_PATH" > /dev/null
+
+      - name: The lab VMs' host keys (a reset VM keeps the checkpoint's keys)
+        run: |
+          for ip in 192.168.0.71 192.168.0.72; do
+            ssh-keygen -R "$ip" > /dev/null 2>&1 || true
+            k=$(ssh-keyscan -T 10 -t ed25519 "$ip" 2>/dev/null | grep -v '^#')
+            [ -n "$k" ] || { echo "$ip does not answer: are the VMs running (reset to clean-install)?"; exit 1; }
+            echo "$k" >> ~/.ssh/known_hosts
+          done
+
+      - name: Build from zero (as root, like a new VPS)
+        working-directory: ansible
+        run: |
+          mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
+          log=~/ci-logs/lab-${{ github.run_id }}-build.log
+          start=$(date +%s)
+          ansible-playbook site.yml -l lab -e ansible_user=root -e ssh_permit_root_login=prohibit-password > "$log" 2>&1 || true
+          echo "Build took $(( ($(date +%s) - start) / 60 )) min $(( ($(date +%s) - start) % 60 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 ../scripts/ci-summary.py "Lab build from zero" "vm-exit=$log" "vm-entry=$log" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Second run (as ops) may only close root's login
+        working-directory: ansible
+        run: |
+          log=~/ci-logs/lab-${{ github.run_id }}-rerun.log
+          ansible-playbook site.yml -l lab > "$log" 2>&1 || true
+          python3 ../scripts/ci-summary.py "Lab second run" "vm-exit=$log" "vm-entry=$log" >> "$GITHUB_STEP_SUMMARY" || exit 1
+          other=$(grep -B1 -E '^changed:' "$log" | grep -E '^(TASK|RUNNING HANDLER) \[' | grep -v 'hardening :' || true)
+          if [ -n "$other" ]; then echo "The second run changed more than SSH hardening:"; echo "$other" | sed 's/ \*.*//'; exit 1; fi
+          echo "Second run: only SSH hardening changed (expected)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: A real client through the chain
+        run: |
+          {
+            echo "### Client test"
+            bash scripts/lab-client-test.sh backups/lab/vm-entry | sed 's/^/    /'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -q "client test: PASSED" "$GITHUB_STEP_SUMMARY"

@@ -16,7 +16,7 @@ H=$(getent passwd "$U" | cut -d: -f6)
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q >/dev/null
-apt-get install -y -q --no-install-recommends git pipx python3-venv openssh-client ca-certificates ethtool >/dev/null
+apt-get install -y -q --no-install-recommends git pipx python3-venv openssh-client ca-certificates ethtool curl >/dev/null
 echo "packages: git $(git --version | cut -d' ' -f3), pipx $(pipx --version)"
 
 # WSL behind the PC's Windows WireGuard tunnel: with segmentation offload on, uploads over ~300 KB
