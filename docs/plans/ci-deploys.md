@@ -36,7 +36,7 @@ keeps it queued up to 24 h, then marks it failed; re-run any time).
 
 | Path | What |
 |---|---|
-| `ansible/host_vars/homelab-ci.yml` | `ci_platform` (`wsl` / `hyperv` / `linux`), `ci_reaches_lab`, tunnel address 10.99.0.3 |
+| `ansible/host_vars/homelab-ci.yml` | `ci_platform` (`wsl` / `hyperv` / `linux`), `ci_reaches_lab`; B–E: tunnel address 10.99.0.3 |
 | `ansible/ci.yml` | the runner's own playbook, run inside it with a local connection |
 | `ansible/roles/ci_host/` | platform details: WSL isolation (`wsl.conf`) / Hyper-V VM firewall and address / generic Linux host |
 | `ansible/roles/gha_runner/` | GitHub Actions runner, pinned release + checksum, systemd service |
@@ -52,7 +52,7 @@ keeps it queued up to 24 h, then marks it failed; re-run any time).
 |---|---|
 | Option | **A (WSL)**; B built once to prove it; C/D/E written (`linux` path), not tested |
 | Distro / OS | Debian 13 for both (same as the lab and future servers) |
-| Addresses | wg-mgmt 10.99.0.3 (A: interface `wg-ci`; B: `wg-mgmt`); B on the LAN: 192.168.0.73 |
+| Addresses | A: the PC's own tunnel (none of its own); B–E: wg-mgmt 10.99.0.3; B on the LAN: 192.168.0.73 |
 | What deploys | every role except `firewall` and `hardening` (those stay manual) |
 | Who approves production | you, in GitHub (environment `production`, required reviewer) |
 | Lab build | manual workflow; you reset the checkpoints first |
@@ -76,16 +76,23 @@ keeps it queued up to 24 h, then marks it failed; re-run any time).
 
 ## Stage 2: the runner configures itself (same for both)
 
-- `scripts/ci-bootstrap.sh` inside the machine: git, pipx, Ansible, clone of this repository,
-  `ansible-playbook ci.yml` (local connection).
-- `ci.yml`: role `ci_host` (platform details), a new SSH key and a new tunnel key made in place.
+- `scripts/ci-bootstrap.sh` inside the machine (as root): git, pipx, Ansible for `gha`, a clone of
+  this repository and its collections, `gha`'s own SSH key, the servers' host keys.
 - **You:** copy the vault password in once (`/home/gha/.ansible/homelab-vault-pass`, 0600); it never
   passes through chat or git.
-- From the PC (me): add the runner as a tunnel peer on both servers (`wg_mgmt`) and its SSH key to
-  `admin_ssh_public_keys` (`hardening`), each with `--check --diff` first and only with your OK.
-- **Check:** from inside the runner, `ansible-playbook site.yml -l s2-lt --check` runs clean; for A,
-  the PC's own `wg-mgmt` keeps working next to `wg-ci`.
-- **Undo:** remove both from the vars, re-run `wg_mgmt` and `hardening` on the servers.
+- From the PC (me): the runner's public SSH key into `admin_ssh_public_keys` (`hardening`), with
+  `--check --diff` first and only with your OK.
+- A only: **no tunnel peer.** WSL's traffic leaves through Windows, so the runner uses the PC's own
+  WireGuard tunnel; an interface of its own would clash (one shared network stack). B–E get their
+  own peer (`wg_mgmt`) at this point.
+- **Check:** from inside the runner, SSH as `ops` to both servers and
+  `ansible-playbook site.yml -l s2-lt --check` runs clean.
+- **Undo:** remove the key from the vars and re-run `hardening` on the servers (B–E: also the peer,
+  `wg_mgmt`).
+- **Done 2026-11-30 (A):** bootstrap run; vault password copied in (from the everyday distro, typed
+  in its own shell: `wsl.exe` re-splits arguments with spaces, and the CI distro cannot start in a
+  Windows folder, so `--cd ~`); the key added on both servers (one line each, no restart); SSH from
+  the runner to both servers works.
 
 ## Stage 3: the runner itself (same for both; me + you)
 

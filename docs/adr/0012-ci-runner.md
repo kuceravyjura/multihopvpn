@@ -38,8 +38,9 @@ Whichever option:
 - **Self-configured.** A bootstrap inside the machine clones this repository and runs `ci.yml` with
   a local connection: same roles, same pinned runner release, same checks. The platform only
   decides a few details (WSL: `wsl.conf` isolation; VM: firewall and static address).
-- **Holds only:** the vault password, its own SSH key (authorized for `ops`), its own tunnel key
-  (wg-mgmt 10.99.0.3). Not the desktop's keys, not the recovery kit.
+- **Holds only:** the vault password and its own SSH key (authorized for `ops`). Not the
+  desktop's keys, not the recovery kit. Options on their own machine (B–E) also get their own
+  tunnel peer; A reaches the servers through the PC's Windows tunnel and needs none.
 - **Fork pull requests never reach it.** Every job that runs on it has a condition that the event is
   a push to `main`, a manual run, or a pull request whose branch is in this repository. Second
   lock: "Require approval for all outside collaborators". Lint stays on GitHub's machines.
@@ -56,8 +57,9 @@ Whichever option:
 - Measured: nothing while off; ~1.2 GB while on, mostly WSL's own base (kernel, WSLg) and file
   cache rather than CI (2026-11-30). A Hyper-V VM would hold 1.5 GB while on.
 - Weaker isolation than a VM (one shared kernel): files and Windows are out of reach for a job, a
-  kernel exploit would not be. To verify while building: `wg-ci` next to `wg-mgmt` (WSL distros
-  share one network stack).
+  kernel exploit would not be.
+- Depends on the PC's Windows tunnel being up (it is, while Windows runs); WSL distros share one
+  network stack, so an own tunnel interface would clash with the everyday distro's `wg-mgmt`.
 - Switching to another option later: build it, register it, remove the old runner in GitHub, run
   Ansible once on the servers for its new keys (runbook 16).
 - Either way, if the runner is ever suspected compromised: remove it in GitHub, remove its SSH key

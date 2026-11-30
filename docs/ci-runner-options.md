@@ -12,7 +12,7 @@ runs `ansible/ci.yml` locally); only how the machine comes into existence differ
 
 | | A. WSL distro | B. Hyper-V VM | C. Linux PC | D. Second PC at home | E. Remote VPS |
 |---|---|---|---|---|---|
-| Reaches the servers | ✓ tunnel | ✓ tunnel | ✓ tunnel | ✓ tunnel | ✓ tunnel |
+| Reaches the servers | ✓ via the PC's tunnel | ✓ own tunnel peer | ✓ own peer | ✓ own peer | ✓ own peer |
 | Reaches the lab VMs (from-zero build) | ✓ | ✓ | ✓ same LAN | ✓ same LAN | ✗ |
 | Available | when switched on | while the PC is on | while it is on | always | always |
 | Cost to your main PC | nothing while off; ~1.2 GB while on* | 1.5 GB while on | as A or B | none | none |
@@ -42,11 +42,17 @@ Created by `scripts/New-CiWsl.ps1` (no admin). On: `wsl -d homelab-ci -- true`. 
 **Cons**
 - CI works only while you have it switched on; pull-request checks wait until then (up to 24 h).
 - All WSL distros share one kernel: files are out of reach for a job, a kernel exploit would not be.
-- Shares WSL's network with your other distro: its tunnel interface must have its own name (`wg-ci`).
+- Needs the PC's own WireGuard tunnel (`homelab-mgmt` in Windows) to be up: WSL's traffic leaves
+  through Windows, so the runner reaches the servers through it and needs no tunnel peer of its
+  own (tested 2026-11-30 with the everyday WSL distro stopped). A second WireGuard interface
+  inside WSL would clash anyway: all WSL distros share one network stack.
 
 **Pick it if** you want CI on demand and your PC's resources free the rest of the time.
 
 ## B. Hyper-V VM on the Windows PC
+
+Unlike A, a VM on the LAN does not go through Windows' tunnel: it gets its own tunnel peer
+(address and key, one Ansible run on the servers).
 
 Created by `homelab-vms/New-LabVm.ps1 -Name homelab-ci -MemoryMB 1536 -CpuCount 2 -DiskGB 20`
 (admin), Debian 13 as in runbook 15.

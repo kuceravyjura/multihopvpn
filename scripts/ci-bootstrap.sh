@@ -16,8 +16,28 @@ H=$(getent passwd "$U" | cut -d: -f6)
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q >/dev/null
-apt-get install -y -q --no-install-recommends git pipx python3-venv openssh-client ca-certificates >/dev/null
+apt-get install -y -q --no-install-recommends git pipx python3-venv openssh-client ca-certificates ethtool >/dev/null
 echo "packages: git $(git --version | cut -d' ' -f3), pipx $(pipx --version)"
+
+# WSL behind the PC's Windows WireGuard tunnel: with segmentation offload on, uploads over ~300 KB
+# stall (Ansible uploads its modules: tasks froze for minutes). Off: 1 MB in 1.2 s (2026-11-30).
+# The setting is lost when WSL restarts, so a unit sets it at every start.
+cat > /etc/systemd/system/homelab-offload-off.service <<'UNIT'
+[Unit]
+Description=Segmentation offload off on eth0 (WSL uploads through the Windows tunnel stall otherwise)
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ethtool -K eth0 tso off gso off
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now homelab-offload-off.service >/dev/null 2>&1
+echo "offload: $(ethtool -k eth0 | awk -F': ' '/^tcp-segmentation-offload/{print "tso " $2}')"
 
 as_u() { runuser -u "$U" -- env HOME="$H" PATH="$H/.local/bin:/usr/bin:/bin" "$@"; }
 
