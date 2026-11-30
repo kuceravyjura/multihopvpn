@@ -34,11 +34,19 @@ jobs:
 
       - name: The lab VMs' host keys (a reset VM keeps the checkpoint's keys)
         run: |
+          # Just-started VMs need a minute to boot: wait up to 3 min for each (first run, 2026-12-01,
+          # failed here while they were still booting).
           for ip in 192.168.0.71 192.168.0.72; do
             ssh-keygen -R "$ip" > /dev/null 2>&1 || true
-            k=$(ssh-keyscan -T 10 -t ed25519 "$ip" 2>/dev/null | grep -v '^#')
-            [ -n "$k" ] || { echo "$ip does not answer: are the VMs running (reset to clean-install)?"; exit 1; }
+            k=""
+            for i in $(seq 18); do
+              k=$(ssh-keyscan -T 5 -t ed25519 "$ip" 2>/dev/null | grep -v '^#' || true)
+              [ -n "$k" ] && break
+              sleep 10
+            done
+            [ -n "$k" ] || { echo "$ip does not answer after 3 min: are the VMs running (reset to clean-install)?"; exit 1; }
             echo "$k" >> ~/.ssh/known_hosts
+            echo "$ip answers"
           done
 
       - name: Build from zero (as root, like a new VPS)
