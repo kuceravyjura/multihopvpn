@@ -113,8 +113,8 @@ role reads. The role refuses to take over a panel that has inbounds but no such 
 
 | Server | Login file | `--check` | Role on in normal runs |
 |---|---|---|---|
-| Server 2 | 2026-11-30 (Xray not restarted; bot token untouched) | no differences | not yet |
-| Server 1 | 2026-11-30 (Xray not restarted; bot token untouched) | no differences | not yet |
+| Server 2 | 2026-11-30 (Xray not restarted; bot token untouched) | no differences | **on** since 2026-11-30 (first run: 0 changes) |
+| Server 1 | 2026-11-30 (Xray not restarted; bot token untouched) | no differences | **on** since 2026-11-30 (first run: 0 changes) |
 
 Seen on both: an older admin-scope token besides `homelab-bot` and `homelab-build` (`rutest` on
 Server 2, `test1` on Server 1); unknown use, left alone (delete them in the panel if not needed).
@@ -132,6 +132,12 @@ Server 2, `test1` on Server 1); unknown use, left alone (delete them in the pane
   `id` is the row number and the VLESS identity is `uuid`: the first test link used `id` and the
   server rejected it silently (debug log: only `firstLen`). The bot only adds WireGuard devices,
   which inbound updates still handle (ADR 0010, tested 2026-11-24).
+
+Since the switch-on, every normal run (`site.yml -l <host>`, or `--tags xui_config`) makes the
+panel's structure match the code. Routing, the relay list (vault), camouflage names and the
+managed inbounds change through git; users stay with the bot and the panel. Undo:
+`xui_config_enabled: false` in the host's settings. Live servers skip the WARP outbound test
+(lab only, `xui_verify_warp`).
 
 ## Upgrading 3x-ui
 

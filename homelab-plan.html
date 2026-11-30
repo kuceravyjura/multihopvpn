@@ -221,7 +221,7 @@ pre .c { color: var(--muted); }
     <div class="card">
       <h3>Next up</h3>
       <ul class="checklist">
-        <li><span class="mark next">→</span><span>Production adopts the panel role (ADR 0011): login file and a <code>--check</code> with no differences, Server 2 then Server 1.</span></li>
+        <li><span class="mark next">→</span><span>2026-12-06: delete the incident databases and the old <code>.bak-warp</code> / <code>.bak-nodes</code> copies on both servers.</span></li>
         <li><span class="mark next">→</span><span>2026-12-06: delete the incident-backup databases.</span></li>
         <li><span class="mark next">→</span><span>Server 2: remove fail2ban; check the leftover acme.sh cron job.</span></li>
         <li><span class="mark next">→</span><span>Relay camouflage: Server 2's own domain and site instead of ya.ru.</span></li>
@@ -572,7 +572,7 @@ pre .c { color: var(--muted); }
     <li class="phase"><div class="num">E</div><div class="phase-body">
       <div class="phase-head"><h3>Zero-effort setup from scratch</h3><span class="pill p-warn">Started</span></div>
       <ul>
-        <li><b>Milestone 1 done 2026-11-30</b> (ADR 0011, runbook 15): two empty Debian 13 VMs become the working chain in one run (9 min): panels from code, keys generated on the server, relay wired up, WARP registered. Same day: AdGuard from a template (DoT, DoQ, DoH with ClientIDs; 20/20 settings as on Server 2), and a test user at the end (VLESS link + WireGuard config with QR codes) that a real client connects with. Left: production adopting the role; CI running the build (F).</li>
+        <li><b>Milestone 1 done 2026-11-30</b> (ADR 0011, runbook 15): two empty Debian 13 VMs become the working chain in one run (9 min): panels from code, keys generated on the server, relay wired up, WARP registered. Same day: AdGuard from a template (DoT, DoQ, DoH with ClientIDs; 20/20 settings as on Server 2), and a test user at the end (VLESS link + WireGuard config with QR codes) that a real client connects with. Production adopted the same day: both panels matched the code and the role is on for both servers (0 changes, no restart); 3x-ui upgrades now go through the lab (version guard). Left: CI running the build (F).</li>
         <li>One command: two SSH addresses and an optional domain. It generates the vault and management keys and installs everything.</li>
         <li>Builds the panels from code: relay pair, routing, DNS, AdGuard, certificates and camouflage. Prints the panel links and the first user's QR code.</li>
         <li>A button app later.</li>
