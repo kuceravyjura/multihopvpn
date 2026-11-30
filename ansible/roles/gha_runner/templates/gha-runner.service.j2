@@ -1,0 +1,21 @@
+# Managed by Ansible (role gha_runner, ADR 0012).
+[Unit]
+Description=GitHub Actions runner {{ gha_runner_name }} ({{ gha_runner_repo_url }})
+After=network-online.target homelab-offload-off.service
+Wants=network-online.target
+# Dormant until registered (config.sh writes .runner).
+ConditionPathExists={{ gha_runner_dir }}/.runner
+
+[Service]
+User={{ gha_runner_user }}
+WorkingDirectory={{ gha_runner_dir }}
+Environment=PATH=/home/{{ gha_runner_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart={{ gha_runner_dir }}/run.sh
+Restart=always
+RestartSec=10
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=multi-user.target

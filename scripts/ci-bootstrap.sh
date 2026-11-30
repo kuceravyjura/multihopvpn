@@ -56,3 +56,12 @@ echo "known hosts: $(wc -l < "$H/.ssh/known_hosts") server(s)"
 echo "vault password file: $([ -s "$H/.ansible/homelab-vault-pass" ] && echo present || echo 'missing (copy it in: runbook 16)')"
 echo "runner's public SSH key (for admin_ssh_public_keys):"
 cut -d' ' -f1,2 "$H/.ssh/id_ed25519.pub"
+
+# The runner itself (role gha_runner, via ansible/ci.yml, as root with gha's Ansible). Needs the
+# vault password (the repository's group_vars include the vault); skipped until it is copied in.
+if [ -s "$H/.ansible/homelab-vault-pass" ]; then
+  cd "$H/homelab/ansible"
+  ANSIBLE_VAULT_PASSWORD_FILE="$H/.ansible/homelab-vault-pass" ANSIBLE_NOCOLOR=1 \
+    "$H/.local/bin/ansible-playbook" ci.yml 2>&1 | sed -n '/PLAY RECAP/,$p;/Not registered yet/,/systemctl start/p'
+  echo "runner: $(cat "$H/actions-runner/.homelab-version" 2>/dev/null), service $(systemctl is-enabled gha-runner 2>/dev/null)/$(systemctl is-active gha-runner 2>/dev/null), registered: $([ -f "$H/actions-runner/.runner" ] && echo yes || echo no)"
+fi

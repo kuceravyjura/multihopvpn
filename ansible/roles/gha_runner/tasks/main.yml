@@ -1,0 +1,80 @@
+---
+- name: Installed runner version
+  ansible.builtin.slurp:
+    src: "{{ gha_runner_dir }}/.homelab-version"
+  register: _gha_installed
+  failed_when: false
+
+- name: Install the pinned runner release
+  when: (_gha_installed.content | default('') | b64decode | trim) != gha_runner_version
+  block:
+    - name: Download (checksum checked)
+      ansible.builtin.get_url:
+        url: "{{ gha_runner_url }}"
+        dest: "/var/cache/actions-runner-{{ gha_runner_version }}.tar.gz"
+        checksum: "sha256:{{ gha_runner_sha256 }}"
+        mode: "0644"
+
+    - name: Runner folder
+      ansible.builtin.file:
+        path: "{{ gha_runner_dir }}"
+        state: directory
+        owner: "{{ gha_runner_user }}"
+        group: "{{ gha_runner_user }}"
+        mode: "0750"
+
+    - name: Unpack (an existing registration in .runner and .credentials is kept)
+      ansible.builtin.unarchive:
+        src: "/var/cache/actions-runner-{{ gha_runner_version }}.tar.gz"
+        dest: "{{ gha_runner_dir }}"
+        remote_src: true
+        owner: "{{ gha_runner_user }}"
+        group: "{{ gha_runner_user }}"
+      notify: Restart gha-runner
+
+    - name: Libraries the runner needs (its own script)
+      ansible.builtin.command: "{{ gha_runner_dir }}/bin/installdependencies.sh"
+      changed_when: true
+
+    - name: Remember the version
+      ansible.builtin.copy:
+        content: "{{ gha_runner_version }}\n"
+        dest: "{{ gha_runner_dir }}/.homelab-version"
+        owner: "{{ gha_runner_user }}"
+        group: "{{ gha_runner_user }}"
+        mode: "0644"
+
+    - name: Remove the download
+      ansible.builtin.file:
+        path: "/var/cache/actions-runner-{{ gha_runner_version }}.tar.gz"
+        state: absent
+
+# Starts with the distro, but only once registered (.runner exists): until then it stays dormant.
+- name: Service
+  ansible.builtin.template:
+    src: gha-runner.service.j2
+    dest: /etc/systemd/system/gha-runner.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart gha-runner
+
+- name: Enabled
+  ansible.builtin.systemd_service:
+    name: gha-runner
+    enabled: true
+    daemon_reload: true
+
+- name: Registered with GitHub?
+  ansible.builtin.stat:
+    path: "{{ gha_runner_dir }}/.runner"
+  register: _gha_registered
+
+- name: How to register (once, with a token from GitHub)
+  ansible.builtin.debug:
+    msg:
+      - "Not registered yet. GitHub: repo Settings > Actions > Runners > New self-hosted runner, copy the token, then:"
+      - "wsl -d homelab-ci -u {{ gha_runner_user }} --cd ~ -- actions-runner/config.sh --unattended --replace
+         --url {{ gha_runner_repo_url }} --name {{ gha_runner_name }} --labels {{ gha_runner_labels | join(',') }} --token <TOKEN>"
+      - "wsl -d homelab-ci -u root -- systemctl start gha-runner"
+  when: not _gha_registered.stat.exists

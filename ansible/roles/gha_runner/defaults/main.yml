@@ -1,0 +1,15 @@
+---
+# GitHub Actions self-hosted runner for this repository (ADR 0012), pinned like 3x-ui: a new release
+# is picked in code (version + checksum from GitHub's release API), then rolled out.
+gha_runner_version: "2.338.2"     # 2026-10-26
+gha_runner_sha256: "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40"
+gha_runner_url: >-
+  https://github.com/actions/runner/releases/download/v{{ gha_runner_version
+  }}/actions-runner-linux-x64-{{ gha_runner_version }}.tar.gz
+
+gha_runner_user: gha              # no sudo; jobs run as this user
+gha_runner_dir: "/home/{{ gha_runner_user }}/actions-runner"
+gha_runner_repo_url: "https://github.com/kuceravyjura/multihopvpn"
+gha_runner_name: homelab-ci
+# Jobs pick runners by label: "homelab" = reaches the servers; "homelab-lan" = also sees the lab VMs.
+gha_runner_labels: [homelab, homelab-lan]

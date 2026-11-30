@@ -1,0 +1,10 @@
+---
+# The CI runner's own playbook (ADR 0012): run INSIDE the runner's machine, as root, by
+# scripts/ci-bootstrap.sh. Never from the PC; the PC's site.yml does not include it.
+- name: CI runner
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  roles:
+    - role: gha_runner
+      tags: [gha_runner]
