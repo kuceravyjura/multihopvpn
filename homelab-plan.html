@@ -166,20 +166,20 @@ pre .c { color: var(--muted); }
     <span class="tag">Server 2 · Lithuania · 1 vCPU / 1 GB</span>
     <span class="tag">Home PC · Windows 11 Pro · Hyper-V</span>
     <span class="tag">~9 weeks part-time</span>
-    <span class="tag">Updated 2026-11-24</span>
+    <span class="tag">Updated 2026-11-30</span>
   </div>
 </header>
 
 <section>
-  <div class="eyebrow">Where it stands · 2026-11-24</div>
+  <div class="eyebrow">Where it stands · 2026-11-30</div>
   <h2>Progress</h2>
-  <div class="bar" role="img" aria-label="7 of 10 phases done, 2 in progress, 1 not started">
-    <span class="b-done" style="width:70%"></span>
-    <span class="b-part" style="width:20%"></span>
+  <div class="bar" role="img" aria-label="8 of 10 phases done, 1 in progress, 1 not started">
+    <span class="b-done" style="width:80%"></span>
+    <span class="b-part" style="width:10%"></span>
   </div>
   <div class="bar-legend">
-    <span><b>7</b> phases done</span>
-    <span><b>2</b> in progress</span>
+    <span><b>8</b> phases done</span>
+    <span><b>1</b> in progress</span>
     <span><b>1</b> not started</span>
   </div>
 
@@ -192,7 +192,7 @@ pre .c { color: var(--muted); }
         <tr><td>2 Home lab</td><td><span class="pill p-ok">Done</span></td><td>WSL + Ansible, vm-staging, vault and keys. wg-mgmt works: home reaches both servers over 10.99.0.x.</td></tr>
         <tr><td>3 Ansible</td><td><span class="pill p-ok">Done</span></td><td>8 roles live on both servers; Ansible as <code>ops</code>, root login off. A fresh staging VM becomes a copy of Server 2 in one run (4.5 min).</td></tr>
         <tr><td>4 DNS for Moscow</td><td><span class="pill p-ok">Done</span></td><td>All Server 1 inbounds use AdGuard via the relay (<code>srv1-moscow</code>), 1.5 s fallback to 1.1.1.1. Canary caught lost NXDOMAIN answers; fixed after a lab test.</td></tr>
-        <tr><td>5 Retire wg-easy</td><td><span class="pill p-warn">Started</span></td><td>All wg-easy users moved to 3x-ui without touching devices (same keys and port). Remove wg-easy and Docker after 2026-11-29.</td></tr>
+        <tr><td>5 Retire wg-easy</td><td><span class="pill p-ok">Done</span></td><td>All wg-easy users moved to 3x-ui without touching devices (same keys and port). wg-easy and Docker removed from Server 2 on 2026-11-30; forwarding off.</td></tr>
         <tr><td>6 Monitoring</td><td><span class="pill p-ok">Done</span></td><td>Prometheus + Alertmanager on Server 2, probes both ways, Telegram alerts in ~1.5 min, ntfy dead man&#39;s switch from Server 1, Grafana at home. Left: Xray traffic stats.</td></tr>
         <tr><td>7 Backups / DR</td><td><span class="pill p-ok">Done</span></td><td>Nightly backups monitored; encrypted recovery kit on Google Drive, uploaded automatically and verified by restore; one master key in Bitwarden. First monthly drill passed: Server 2 rebuilt on staging from the kit alone in ~15 min.</td></tr>
         <tr><td>8 CI/CD</td><td><span class="pill p-warn">Started</span></td><td>Repo on GitHub; lint workflow (yamllint, ansible-lint, vault check) runs on push. Deploy pipeline not done.</td></tr>
@@ -221,8 +221,7 @@ pre .c { color: var(--muted); }
     <div class="card">
       <h3>Next up</h3>
       <ul class="checklist">
-        <li><span class="mark next">→</span><span>2026-11-28: remove the old xray-core image and volumes on Server 2.</span></li>
-        <li><span class="mark next">→</span><span>2026-11-29: remove wg-easy and Docker on Server 2, then their Ansible settings.</span></li>
+        <li><span class="mark next">→</span><span>Build from code: AdGuard from a template, a test user at the end of a build, then production adopts the panel role (runbook 15).</span></li>
         <li><span class="mark next">→</span><span>2026-12-06: delete the incident-backup databases.</span></li>
         <li><span class="mark next">→</span><span>Server 2: remove fail2ban; check the leftover acme.sh cron job.</span></li>
         <li><span class="mark next">→</span><span>Relay camouflage: Server 2's own domain and site instead of ya.ru.</span></li>
@@ -479,7 +478,7 @@ pre .c { color: var(--muted); }
     </div></li>
 
     <li class="phase"><div class="num">5</div><div class="phase-body">
-      <div class="phase-head"><h3>Retire wg-easy</h3><span class="when">weeks 5–6</span><span class="pill p-warn">Started</span></div>
+      <div class="phase-head"><h3>Retire wg-easy</h3><span class="when">weeks 5–6</span><span class="pill p-ok">Done</span></div>
       <ul>
         <li>On staging, add a 3x-ui WireGuard inbound and benchmark it against wg-easy with <code>iperf3</code>: throughput, CPU, latency.</li>
         <li>Server 2 first. Create the new peers, move users in batches, and keep wg-easy running as a rollback for one week.</li>
@@ -571,8 +570,9 @@ pre .c { color: var(--muted); }
       </ul>
     </div></li>
     <li class="phase"><div class="num">E</div><div class="phase-body">
-      <div class="phase-head"><h3>Zero-effort setup from scratch</h3><span class="pill p-idle">Planned</span></div>
+      <div class="phase-head"><h3>Zero-effort setup from scratch</h3><span class="pill p-warn">Started</span></div>
       <ul>
+        <li><b>Milestone 1 done 2026-11-30</b> (ADR 0011, runbook 15): two empty Debian 13 VMs become the working chain in one run (9 min): panels from code, keys generated on the server, relay wired up, WARP registered. Left: AdGuard from a template, a test user's QR at the end, production adopting the role.</li>
         <li>One command: two SSH addresses and an optional domain. It generates the vault and management keys and installs everything.</li>
         <li>Builds the panels from code: relay pair, routing, DNS, AdGuard, certificates and camouflage. Prints the panel links and the first user's QR code.</li>
         <li>A button app later.</li>

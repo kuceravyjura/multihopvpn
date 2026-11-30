@@ -42,6 +42,16 @@ Switch the inbound off in the panel, then `docker start wg-easy`. Both take seco
 
 ## Later (after a quiet week: 2026-11-29)
 
+**Done 2026-11-30.** wg-easy's data, notes and other leftovers (`/opt/amnezia`, `/opt/homer`, an
+old installer) archived to `backups/2026-11-30/vps2/retired-docker-wgeasy-20261130.tar.gz`
+(checksum compared with the server's copy), then: container, images (incl. xray-core) and
+volumes removed, Docker purged with its apt source and firewall tables, forwarding off, Ansible
+settings below applied (`--check` clean afterwards). Xray was not restarted; users on 51820 kept
+their traffic throughout; all probes green; ~50 MB of RAM and ~350 MB of disk back.
+
+The original list:
+
+
 - Remove the wg-easy container and image, and the `/root/.wg-easy` data. Keep a copy in a backup first.
 - Remove Docker from Server 2 if nothing else uses it.
 - In Ansible: drop `firewall_docker_mgmt_ports` (51821) and the Docker-bridge DNS rules, and set

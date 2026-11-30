@@ -2,6 +2,11 @@
 
 Snapshot: 2026-11-21, from the phase-0 backup.
 
+
+> **Since this inventory:** Docker and wg-easy are gone (2026-11-30, runbook 06): no containers,
+> images, Docker firewall tables or forwarding; 51820/udp is Xray's WireGuard inbound with the
+> former wg-easy users. fail2ban removed 2026-11-24 (runbook 14).
+
 ## System
 
 | | |
