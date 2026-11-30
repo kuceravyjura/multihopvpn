@@ -121,6 +121,9 @@ monitoring_probes:
 firewall_user_udp_range: "20000-29999"
 
 # Panel structure from code (ADR 0011, group xray_exit).
+# On since 2026-11-30: every normal run makes the panel's structure match the code (users untouched;
+# runbook 15). Routing, relay list and camouflage change through git, not clicks.
+xui_config_enabled: true
 xui_public_address: "{{ vault_s2_public_ip }}"
 # The relay still answers to www.ya.ru for 3 old clients (retiring them is on hold).
 xui_relay_extra_names: [www.ya.ru]

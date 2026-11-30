@@ -67,4 +67,7 @@ xui_exporter_enabled: true
 firewall_user_udp_range: "20000-29999"
 
 # Panel structure from code (ADR 0011, group xray_entry).
+# On since 2026-11-30: every normal run makes the panel's structure match the code (users untouched;
+# runbook 15). Routing, relay list and camouflage change through git, not clicks.
+xui_config_enabled: true
 xui_public_address: "{{ vault_s1_public_ip }}"

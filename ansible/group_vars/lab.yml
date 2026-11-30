@@ -12,3 +12,5 @@ firewall_deadman_minutes: 0         # a LAN VM is never out of reach: no dead-ma
 
 # The panel's structure comes from code (role xui_config), not from a backup.
 xui_config_enabled: true
+# End the exit's build by proving WARP carries traffic (not on live servers: see the role).
+xui_verify_warp: true
