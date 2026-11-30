@@ -166,20 +166,19 @@ pre .c { color: var(--muted); }
     <span class="tag">Server 2 · Lithuania · 1 vCPU / 1 GB</span>
     <span class="tag">Home PC · Windows 11 Pro · Hyper-V</span>
     <span class="tag">~9 weeks part-time</span>
-    <span class="tag">Updated 2026-11-30</span>
+    <span class="tag">Updated 2026-12-01</span>
   </div>
 </header>
 
 <section>
-  <div class="eyebrow">Where it stands · 2026-11-30</div>
+  <div class="eyebrow">Where it stands · 2026-12-01</div>
   <h2>Progress</h2>
-  <div class="bar" role="img" aria-label="8 of 10 phases done, 1 in progress, 1 not started">
-    <span class="b-done" style="width:80%"></span>
-    <span class="b-part" style="width:10%"></span>
+  <div class="bar" role="img" aria-label="9 of 10 phases done, 1 not started">
+    <span class="b-done" style="width:90%"></span>
   </div>
   <div class="bar-legend">
-    <span><b>8</b> phases done</span>
-    <span><b>1</b> in progress</span>
+    <span><b>9</b> phases done</span>
+    <span><b>0</b> in progress</span>
     <span><b>1</b> not started</span>
   </div>
 
@@ -195,7 +194,7 @@ pre .c { color: var(--muted); }
         <tr><td>5 Retire wg-easy</td><td><span class="pill p-ok">Done</span></td><td>All wg-easy users moved to 3x-ui without touching devices (same keys and port). wg-easy and Docker removed from Server 2 on 2026-11-30; forwarding off.</td></tr>
         <tr><td>6 Monitoring</td><td><span class="pill p-ok">Done</span></td><td>Prometheus + Alertmanager on Server 2, probes both ways, Telegram alerts in ~1.5 min, ntfy dead man&#39;s switch from Server 1, Grafana at home. Left: Xray traffic stats.</td></tr>
         <tr><td>7 Backups / DR</td><td><span class="pill p-ok">Done</span></td><td>Nightly backups monitored; encrypted recovery kit on Google Drive, uploaded automatically and verified by restore; one master key in Bitwarden. First monthly drill passed: Server 2 rebuilt on staging from the kit alone in ~15 min.</td></tr>
-        <tr><td>8 CI/CD</td><td><span class="pill p-warn">Started</span></td><td>Repo on GitHub; lint workflow (yamllint, ansible-lint, vault check) runs on push. Deploy pipeline not done.</td></tr>
+        <tr><td>8 CI/CD</td><td><span class="pill p-ok">Done</span></td><td>Home runner in its own WSL distro, on only when needed (ADR 0012). Pull requests show what would change on both servers; a merge deploys after your approval with health checks; public logs carry no secrets. Firewall and SSH hardening stay manual on purpose.</td></tr>
         <tr><td>9 Extras</td><td><span class="pill p-idle">Not started</span></td><td>New features are listed in <a href="#next">What comes next</a>.</td></tr>
       </tbody>
     </table>
@@ -512,8 +511,9 @@ pre .c { color: var(--muted); }
     </div></li>
 
     <li class="phase"><div class="num">8</div><div class="phase-body">
-      <div class="phase-head"><h3>CI/CD for the infrastructure</h3><span class="when">week 9</span><span class="pill p-warn">Started</span></div>
+      <div class="phase-head"><h3>CI/CD for the infrastructure</h3><span class="when">week 9</span><span class="pill p-ok">Done</span></div>
       <ul>
+        <li><b>Done 2026-12-01</b> (ADR 0012, runbook 16): a self-hosted GitHub runner in a separate WSL distro, switched on only when needed (no memory while off; options with pros and cons in <code>docs/ci-runner-options.md</code>). Pull request → <code>--check</code> on both servers, summary on the PR; merge → your approval → Server 2, health check, Server 1, health check. First deploy: 0 changes, Xray untouched. Logs stay at home (public repository). <b>Goal revised:</b> firewall, SSH hardening and the management tunnel stay out of CI on purpose (lock-out risk; the dead-man switch needs a human), so a firewall change still goes from the PC.</li>
         <li>Gitea Actions on vm-ctl (or GitHub with a self-hosted runner inside the mgmt network).</li>
         <li>On every pull request: <code>yamllint</code>, <code>ansible-lint</code>, Molecule tests, and <code>ansible-playbook --check --diff</code>.</li>
         <li>On merge to main: apply to staging, then to production.</li>
@@ -580,8 +580,8 @@ pre .c { color: var(--muted); }
       <div class="outcome"><b>Done when</b><span>CI turns two empty VMs into a working two-hop VPN with no manual steps.</span></div>
     </div></li>
     <li class="phase"><div class="num">F</div><div class="phase-body">
-      <div class="phase-head"><h3>CI/CD deploys</h3><span class="pill p-warn">Phase 8</span></div>
-      <ul><li>A runner inside the management network; a pull request shows <code>--check --diff</code>; a merge applies staging → Server 2 → Server 1. The zero-setup test is its strongest check.</li></ul>
+      <div class="phase-head"><h3>CI/CD deploys</h3><span class="pill p-ok">Done</span></div>
+      <ul><li>Done 2026-12-01: pull requests show the servers' changes, merges deploy after approval with health checks (runbook 16). Next: the zero-setup lab build as a CI job, the strongest check.</li></ul>
     </div></li>
     <li class="phase"><div class="num">G</div><div class="phase-body">
       <div class="phase-head"><h3>Extras</h3><span class="pill p-idle">Phase 9</span></div>
