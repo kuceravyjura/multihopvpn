@@ -28,8 +28,11 @@ def get(k):
 
 
 wg = {"tag": "wg", "protocol": "wireguard",
+      # MTU 1200, not the config's 1420: this test client runs in WSL, whose network carries 1280-byte
+      # packets and (with segmentation offload off, runbook 16) drops the fragments of bigger UDP
+      # packets. Tested 2026-12-01: 1420 -> no answer, 1200 -> 200. Users' own devices are unaffected.
       "settings": {"secretKey": get("PrivateKey"), "address": [a.strip() for a in get("Address").split(",")],
-                   "mtu": 1420, "noKernelTun": True,
+                   "mtu": 1200, "noKernelTun": True,
                    "peers": [{"publicKey": get("PublicKey"), "endpoint": get("Endpoint"), "allowedIPs": ["0.0.0.0/0"]}]}}
 cfg = {"log": {"loglevel": "warning"},
        "inbounds": [{"tag": "s-vless", "listen": "127.0.0.1", "port": 1080, "protocol": "socks", "settings": {"udp": False}},
