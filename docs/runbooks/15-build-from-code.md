@@ -1,8 +1,8 @@
 # Runbook 15: build both servers from code (lab)
 
 **Result:** two empty Debian 13 VMs become a working two-hop chain in one Ansible run, with no
-backup and no clicks in a panel (ADR 0011). First full run 2026-11-30: **9 min 3 s**; a second
-run changes nothing except closing root's SSH key login.
+backup and no clicks in a panel (ADR 0011). First full run 2026-11-30: **9 min 3 s**; with AdGuard
+the same day: **9 min 18 s**. A second run changes nothing except closing root's SSH key login.
 
 | VM | Plays | Size | Address |
 |---|---|---|---|
@@ -69,7 +69,9 @@ the decoy site on the exit, Russia's block list, then `xui_config`:
   exit panel's inbound-1111 traffic counter grows (both VMs share the home address, so the
   public IP cannot tell the paths apart).
 - WARP: exit panel → Xray → outbound `warp` → test (or `POST /panel/api/xray/testOutbound`):
-  `warp: on`.
+  `warp: on`. The build itself ends with this test (`xui_apply.py test warp`, retried for up to
+  3 min): the panel's test often fails its first tries, most likely because it opens a second
+  WireGuard session with the same key next to Xray's own; real traffic through WARP is unaffected.
 - DNS: from home `https://192.168.0.72:3452/dns-query?dns=…` → 200, other paths → the decoy's 404;
   from vm-entry, `curl https://exit.homelab.test:3452/dns-query/srv1-moscow?dns=…` (certificate
   checked) → 200, and AdGuard's query log shows client ID `srv1-moscow` with the entry's address.
