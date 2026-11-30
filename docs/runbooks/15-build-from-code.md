@@ -114,10 +114,10 @@ role reads. The role refuses to take over a panel that has inbounds but no such 
 | Server | Login file | `--check` | Role on in normal runs |
 |---|---|---|---|
 | Server 2 | 2026-11-30 (Xray not restarted; bot token untouched) | no differences | not yet |
-| Server 1 | – | – | – |
+| Server 1 | 2026-11-30 (Xray not restarted; bot token untouched) | no differences | not yet |
 
-Seen on Server 2: an older admin-scope token `rutest` exists besides `homelab-bot` and
-`homelab-build`; unknown use, left alone (delete it in the panel if not needed).
+Seen on both: an older admin-scope token besides `homelab-bot` and `homelab-build` (`rutest` on
+Server 2, `test1` on Server 1); unknown use, left alone (delete them in the panel if not needed).
 
 ## Found by the first builds (fixed)
 
