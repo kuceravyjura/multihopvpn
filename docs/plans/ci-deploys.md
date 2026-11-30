@@ -1,6 +1,6 @@
 # Plan: CI deploys from a home runner (roadmap F, ADR 0012)
 
-**Status:** approved 2026-11-30 with option **A (WSL distro)**; building. All options and their
+**Status:** done 2026-12-01 with option **A (WSL distro)**, except the lab build from CI (runbook 16, "Not yet"). All options and their
 pros and cons: `docs/ci-runner-options.md`. Only stage 1 differs between options; stages 2–4 are
 the same code. "You" = a
 step only the owner can do (admin PowerShell, GitHub settings, typing a token or the vault password).
@@ -130,6 +130,13 @@ keeps it queued up to 24 h, then marks it failed; re-run any time).
 - **Check:** a harmless pull request shows "no changes" for both servers; after merge and your
   approval, the deploy runs and changes nothing.
 - **Undo:** delete the workflow files (deploys go back to the PC; nothing depends on CI).
+- **Done 2026-12-01:** `plan.yml` and `deploy.yml` (with `scripts/ci-summary.py`, `ci-health.py`),
+  via pull request #1: its own plan showed no changes on both servers; merged, approved, deployed
+  (twice: the merge and a manual run): 0 changes, health 9/9 probes at every step, Xray untouched.
+  The public job log was checked: no addresses, domains, tokens or Ansible output. On the way:
+  `Start-Ci.ps1` / `Stop-Ci.ps1` (the distro must be kept running; the runner must sign off),
+  the service via `runsvc.sh`, the runner's `.path`, and `known_hosts` that had lost its keys.
+  `lab-build.yml` is not done yet (runbook 16).
 
 ## Proving option B too
 

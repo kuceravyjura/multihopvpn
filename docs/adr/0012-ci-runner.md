@@ -1,6 +1,7 @@
 # ADR 0012: CI deploys from a self-hosted runner in a separate WSL distro
 
-**Status:** accepted 2026-11-30 (option A); being built, plan in `docs/plans/ci-deploys.md`.
+**Status:** accepted 2026-11-30 (option A); in use since 2026-12-01 (runbook 16). The lab build from
+CI is not done yet.
 
 ## Context
 
