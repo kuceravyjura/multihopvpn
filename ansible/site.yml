@@ -49,7 +49,7 @@
       when: geodata_enabled | default(false)
     - role: xui_config          # panel structure from code (ADR 0011); after geodata (block list)
       tags: [xui_config]
-      when: xui_config_enabled | default(false)
+      when: xui_config_enabled | default(false) | bool
     - role: reach               # website reachability agent (ADR 0007)
       tags: [reach]
       when: reach_enabled | default(false)
