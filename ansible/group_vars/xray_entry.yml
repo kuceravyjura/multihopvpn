@@ -5,6 +5,8 @@
 
 xui_role: entry
 xui_panel_port: 6902
+# The address clients dial (links and configs of the test user).
+xui_public_address: "{{ ansible_host }}"
 
 # Inbounds this code manages, by tag. Anything else in the panel (the bot's WireGuard users) is
 # left alone. `names`: the Reality server names; the first one is what client links use.

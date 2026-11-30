@@ -65,3 +65,6 @@ xui_exporter_enabled: true
 
 # WireGuard users created by the bot (ADR 0010): one UDP range instead of a port per person.
 firewall_user_udp_range: "20000-29999"
+
+# Panel structure from code (ADR 0011, group xray_entry).
+xui_public_address: "{{ vault_s1_public_ip }}"

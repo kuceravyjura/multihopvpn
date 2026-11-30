@@ -1,0 +1,51 @@
+---
+# One test user on the entry server (ADR 0011): a VLESS client and a WireGuard user made like the
+# bot's, with configs and QR codes. Made once, reused afterwards; copies land in backups/lab/ at
+# home (git-ignored).
+- name: QR codes and WireGuard keys
+  ansible.builtin.apt:
+    name: [qrencode, wireguard-tools]
+    state: present
+    install_recommends: false
+
+- name: Folder for the shared panel code
+  ansible.builtin.file:
+    path: /usr/local/lib/homelab
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: The bot's panel code (ADR 0010) and the test-user script
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/usr/local/lib/homelab/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - {src: "{{ role_path }}/../reach_bot/files/xui_users.py", dest: xui_users.py}
+    - {src: homelab-test-user.py, dest: homelab-test-user.py}
+
+- name: Test user
+  ansible.builtin.command:
+    argv: [python3, /usr/local/lib/homelab/homelab-test-user.py, --api, "{{ xui_api }}",
+           --host, "{{ xui_public_address }}", --ports, "{{ firewall_user_udp_range }}"]
+  environment: {XUI_TOKEN: "{{ xui_token }}"}
+  register: _xui_test_user
+  changed_when: (_xui_test_user.stdout | from_json).made | length > 0
+  check_mode: false
+
+- name: Copies at home
+  ansible.builtin.fetch:
+    src: "/root/.homelab/test-user/{{ item }}"
+    dest: "{{ playbook_dir }}/../backups/lab/{{ inventory_hostname }}/"
+    flat: true
+  loop: [vless.txt, vless.png, wg.conf, wg.png]
+
+- name: Where the test user is
+  ansible.builtin.debug:
+    msg:
+      - "VLESS on {{ xui_public_address }}:{{ (_xui_test_user.stdout | from_json).vless_port }}, WireGuard on UDP {{ (_xui_test_user.stdout | from_json).wg_port }}"
+      - "Configs and QR codes: backups/lab/{{ inventory_hostname }}/ (vless.txt/png, wg.conf/png)"
+      - "Made this run: {{ (_xui_test_user.stdout | from_json).made | join(', ') or 'nothing (kept from before)' }}"

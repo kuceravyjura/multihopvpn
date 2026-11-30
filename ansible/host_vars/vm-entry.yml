@@ -4,6 +4,7 @@ zram_enabled: true
 zram_size_mb: 256
 
 firewall_public_tcp: [8443, 11139]
+firewall_user_udp_range: "20000-29999"   # WireGuard users, as on Server 1
 firewall_mgmt_tcp: "{{ [xui_panel_port] }}"
 
 xui_exit_host: vm-exit
@@ -11,3 +12,6 @@ xui_pin_exit_name: true   # exit.homelab.test exists in no DNS: /etc/hosts inste
 
 # Russia's block list must exist before Xray starts: the relay rule names ext:geosite_RU.dat.
 geodata_enabled: true
+
+# End the build with a test user: VLESS link, WireGuard config, QR codes (backups/lab/vm-entry/).
+xui_test_user: true

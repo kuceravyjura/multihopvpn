@@ -60,7 +60,11 @@ the decoy site on the exit, Russia's block list, then `xui_config`:
 - the exit: WARP account (registered once), relay inbound 1111 with its one client, user
   inbound 8443, WARP routing;
 - the entry: user inbounds 8443 and 11139, the probe inbound, routing through the relay; the relay
-  outbound is filled from the exit panel's live values (key, short ID, path, client UUID).
+  outbound is filled from the exit panel's live values (key, short ID, path, client UUID);
+- the entry's **test user** (`xui_test_user`, lab only): a VLESS client on 8443 with its `vless://`
+  link, and a WireGuard user made by the bot's own code (ADR 0010: its own inbound on a free port
+  of the user range, one device). Configs and QR codes in `/root/.homelab/test-user/` and copied
+  home to `backups/lab/vm-entry/` (`vless.txt/png`, `wg.conf/png`). Made once, kept afterwards.
 
 ## 3. Check
 
@@ -75,6 +79,9 @@ the decoy site on the exit, Russia's block list, then `xui_config`:
 - DNS: from home `https://192.168.0.72:3452/dns-query?dns=…` → 200, other paths → the decoy's 404;
   from vm-entry, `curl https://exit.homelab.test:3452/dns-query/srv1-moscow?dns=…` (certificate
   checked) → 200, and AdGuard's query log shows client ID `srv1-moscow` with the entry's address.
+- A real client: Xray in WSL (the binary copied from vm-entry) with the test user's files, SOCKS
+  1080 → the `vless://` link, 1081 → `wg.conf`. Through each, telegram.org (relay list) and the
+  Cloudflare trace (direct) → 200, and the exit's relay counter grows (2026-11-30: both pass).
 
 ## Known gaps (next steps of ADR 0011)
 
@@ -84,7 +91,6 @@ the decoy site on the exit, Russia's block list, then `xui_config`:
   after 1.5 s. Production covers that hop every day (the `s2-doh` probe; `srv1-moscow` in AdGuard's
   query log). In the lab the entry also trusts the exit's self-signed certificate
   (`xui_pin_exit_name`), as real servers trust Let's Encrypt.
-- No test user and no client config printed at the end.
 - Production adopts the role only after `--check` shows no differences there; its panels have no
   `/root/.homelab/xui-panel.json` yet, and the role refuses to take over a panel that already has
   inbounds without it.
@@ -97,3 +103,8 @@ the decoy site on the exit, Russia's block list, then `xui_config`:
 - `x-ui setting -getApiToken` prints `apiToken: <token>`; the label was stored with the token.
 - The relay dials the exit by name: the lab's `.test` name gets an `/etc/hosts` line on the entry
   (`xui_pin_exit_name`), where real servers have DNS.
+- 3x-ui 3.11 keeps clients in their own table: a VLESS client sent inside an inbound update is
+  ignored. New clients go through `/panel/api/clients/add` (client + inbound IDs). In that table
+  `id` is the row number and the VLESS identity is `uuid`: the first test link used `id` and the
+  server rejected it silently (debug log: only `firstLen`). The bot only adds WireGuard devices,
+  which inbound updates still handle (ADR 0010, tested 2026-11-24).
