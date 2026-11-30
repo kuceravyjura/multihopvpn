@@ -9,6 +9,7 @@
     owner: root
     group: root
     mode: "0600"
+  check_mode: false     # --check compares against it; writing it changes nothing in the panel
   no_log: true
 
 - name: Bring the panel in line (check mode shows the differences only)
