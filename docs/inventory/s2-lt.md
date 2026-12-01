@@ -118,16 +118,17 @@ installed but manages nothing. See [postmortem](../postmortems/2026-11-22-tls-ce
 
 Outbounds: `direct`, `warp` (WireGuard to Cloudflare WARP), `blocked`. 4 routing rules, no `dns` section.
 
-## Findings
+## Findings, and what became of them
 
 1. **Portainer is public on 9443/8000.** Portainer controls Docker, which means root on the host.
-   Highest-risk item on either server.
-2. Admin UIs public: 3x-ui panel 6903, AdGuard UI 3000, wg-easy UI 51821, homer 8080.
+   Highest-risk item on either server. → **Removed** 2026-11-21.
+2. Admin UIs public: 3x-ui panel 6903, AdGuard UI 3000, wg-easy UI 51821, homer 8080. → **Closed:** management tunnel only, or removed.
 3. Docker-published ports go through DNAT and the forward hook, so an input-chain firewall
-   **does not cover them**. The firewall role handles them in a forward chain (`firewall_docker_mgmt_ports`).
+   **does not cover them**. The firewall role handles them in a forward chain (`firewall_docker_mgmt_ports`). → Moot since Docker was removed (2026-11-30).
 4. Memory pressure (189 MB swapped) and disk at 86 %. Candidates: portainer, homer, the stopped
    mtproto container and its image, the unused `xray-server2`, ModemManager/multipathd/udisks2/upower,
-   Docker images and logs (`docker system df`).
+   Docker images and logs (`docker system df`). → **Done:** 59 % disk, 399 MB available.
 5. wg-easy uses an old unmaintained image; the server already runs 8 Xray WireGuard inbounds, so the
-   migration is partly done.
-6. AdGuard still binds `*:53`; outside queries time out. Bind it to localhost + Docker bridge in phase 3.
+   migration is partly done. → **Done:** users moved without touching their devices (runbook 06).
+6. AdGuard still binds `*:53`; outside queries time out. Bind it to localhost + Docker bridge in phase 3. → **Closed** by the firewall
+   and AdGuard's client allowlist.

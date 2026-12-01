@@ -1,16 +1,34 @@
 # Roles
 
-| Role | Status | What it does |
-|---|---|---|
-| `common` | ready | Base packages, unattended upgrades, journald cap, BBR, optional zram swap |
-| `hardening` | ready | Admin user with sudo, key-only SSH, root login control |
-| `wg_mgmt` | ready | Management WireGuard (`wg-mgmt`, 10.99.0.0/24), peers built from inventory |
-| `firewall` | ready | nftables in its own `inet homelab` table, Docker-safe, auto-rollback |
-| `node_exporter` | ready | Prometheus node exporter bound to the mgmt address |
-| `xui` | phase 3–5 | Pinned 3x-ui install, restore `x-ui.db` from backup |
-| `certs` | ADR 0013 | Public certificate per server (acme.sh: domain or IP address; self-signed in the lab), nightly reader restarts (runbook 17) |
-| `xui_config` | ADR 0011 | Panel structure from code: login, inbounds, relay, routing, WARP (keys generated, kept) |
-| `adguard` | phase 3–4 | AdGuard Home, DoH with ClientIDs, plain DNS on localhost/Docker only |
-| `backup` | phase 7 | restic nightly to home + offsite, retention, restore test |
+Every role is applied by `site.yml` and is switched on per host or group in the inventory.
+New roles and upgrades run in the lab first (runbook 15), then go through a pull request.
 
-Every role runs on `vm-staging` before it touches `s1-msk` or `s2-lt`.
+| Role | Runs on | What it does | Why / how |
+|---|---|---|---|
+| **Base** | | | |
+| `common` | servers, lab | Base packages, unattended upgrades, journald cap, BBR, optional zram swap | |
+| `hardening` | servers, lab | Admin user `ops` with sudo, key-only SSH, root login closed | runbook 01 |
+| `wg_mgmt` | servers, PC | Management WireGuard network (`wg-mgmt`), peers built from the inventory | ADR 0001 |
+| `firewall` | servers, lab | nftables in its own `inet homelab` table, default deny, auto-rollback if SSH is lost | ADR 0002, runbook 02 |
+| **VPN** | | | |
+| `xui` | servers | Pinned 3x-ui release (checksum checked), restore from backup when the host has none | ADR 0003 |
+| `xui_config` | servers | Panel structure from code: login, inbounds, relay, routing, WARP; keys generated once and kept | ADR 0011 |
+| `certs` | servers | Public certificate per server (acme.sh: domain or IP address; self-signed in the lab), readers restarted at night | runbook 17 |
+| `geodata` | entry | Nightly block-list refresh, tested before Xray restarts, rolled back on failure | ADR 0008 |
+| `adguard` | exit | AdGuard Home: DoH/DoT/DoQ for known clients only, plain DNS closed to the internet | runbook 05 |
+| `decoy_site` | exit | nginx with a small generated website: the relay's Reality camouflage and DoH front | ADR 0006 |
+| `dns_identity` | lab | Per-user DNS identity (deferred; removes itself where switched off) | ADR 0004 |
+| **Backups** | | | |
+| `backup` | servers | Nightly archive of panel database, configs and certificates, kept 7 days | runbook 04 |
+| `recovery_kit` | PC | Encrypted, versioned kit on Google Drive (restic) | runbook 08 |
+| **Monitoring** | | | |
+| `node_exporter` | servers | Host metrics, on the management address only | runbook 07 |
+| `blackbox_exporter` | servers | Probes the other server's public services and certificates | ADR 0005 |
+| `monitoring` | exit | Prometheus + Alertmanager, alerts by Telegram | ADR 0005 |
+| `watcher` | entry | Dead man's switch for the monitoring itself (ntfy) | ADR 0005 |
+| `grafana` | PC | Dashboards over the management tunnel | runbook 07 |
+| `reach` | servers | Website reachability agent: direct, through users' routing, from abroad | ADR 0007 |
+| `reach_bot` | exit | Telegram bot: `/check`, users and configs | ADR 0007, 0010 |
+| `xui_exporter` | servers | Traffic per user from the panel database (read-only) | ADR 0009 |
+| **CI** | | | |
+| `gha_runner` | CI runner | Pinned GitHub Actions runner (applied by `ci.yml` inside the runner) | ADR 0012 |

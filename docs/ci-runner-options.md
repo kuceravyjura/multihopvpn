@@ -19,8 +19,7 @@ runs `ansible/ci.yml` locally); only how the machine comes into existence differ
 | Secrets stay at home | ✓ | ✓ | ✓ | ✓ | ✗ |
 | Isolation from your files | good (shared kernel) | strong | depends (see C) | strong | strong |
 | Extra cost | none | none | none | the hardware | monthly bill |
-| `ci_platform` | `wsl` | `hyperv` | `linux` | `linux` | `linux` |
-| Status here | **in use** | built once to prove it | written, not tested | written, not tested | written, not tested |
+| Status here | **in use** | not built | not built | not built | not built |
 
 \* WSL's own base (kernel, WSLg) plus cache, paid by whichever WSL distro runs first; see A.
 
@@ -124,11 +123,13 @@ on a rented server.
 
 ## How the repository handles the choice
 
-- `ansible/host_vars/homelab-ci.yml`: `ci_platform` (`wsl`, `hyperv` or `linux`) and
-  `ci_reaches_lab` (`true` / `false`).
-- `wsl`: the WSL isolation settings; `hyperv`: firewall and fixed LAN address; `linux`: "bring any
-  Debian 13 machine you can SSH into", firewall from the existing role.
-- `ci_reaches_lab: true` gives the runner the extra label `homelab-lan`; the lab-build workflow
-  asks for it.
+- Inside the machine everything is the same: `scripts/ci-bootstrap.sh` installs git and Ansible,
+  clones this repository and runs `ansible/ci.yml` (role `gha_runner`) with a local connection.
+- Only A has its own creation script (`scripts/New-CiWsl.ps1`). For B, the lab's
+  `homelab-vms/New-LabVm.ps1` creates the VM; C–E are created by hand.
+- B–E sit outside the PC's Windows tunnel, so each also needs a peer in the management tunnel
+  (`wg_mgmt`, one Ansible run on the servers).
+- A runner that cannot see the lab VMs (E) is registered without the `homelab-lan` label, so
+  lab-build jobs never go to it.
 - Only one runner is active at a time. To switch: build the other, register it, remove the old
   one in GitHub, run Ansible once on the servers for its new keys (runbook 16).

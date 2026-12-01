@@ -57,11 +57,9 @@ it was **actually serving** (`openssl s_client` per port) and comparing serials 
 
 ## Follow-ups
 
-- Clients must use the domain (`https://<s2-domain>:3452/dns-query`, DoT host
-  `<s2-domain>`), not the IP.
-- Monitoring (phase 6): alert on certificate expiry **as served on each port**, not on files.
-- ~~`/opt/AdGuardHome` mode 0777 while AdGuard runs as root~~ **Fixed 2026-11-22.** The folder and
-  the `AdGuardHome` binary itself were world-writable: any local user could have replaced a program
-  that runs as root. Now `chmod 700` on the folder and `go-rwx` on everything inside; AdGuard kept
-  serving throughout. The `adguard` role should enforce this.
-- Ansible `xui`/`adguard` roles should own the certificate paths and the hook.
+| Follow-up | Status |
+|---|---|
+| Clients use the domain (`https://<s2-domain>:3452/dns-query`, DoT host `<s2-domain>`), not the IP | done |
+| Alert on certificate expiry **as served on each port**, not on files | **done** (phase 6): blackbox probes from the other server, `CertExpiringSoon` and `ShortCertExpiringSoon` ([runbook 07](../runbooks/07-monitoring.md)) |
+| `/opt/AdGuardHome` and its binary were world-writable while AdGuard runs as root: any local user could have replaced it | **fixed** 2026-11-22 by hand (`chmod 700`, `go-rwx`), AdGuard serving throughout; the `adguard` role enforces `0700` since |
+| Ansible owns the certificates, the reload hook and the readers' paths | **done** 2026-12-01: role `certs`, one ACME client (acme.sh), readers restarted at night ([runbook 17](../runbooks/17-certificates.md)); Server 2 still on certbot until its own move |

@@ -22,3 +22,6 @@ desktop.ini
 # decides otherwise. This repository's own setup is committed (vault encrypted).
 ansible/inventories/*/
 !ansible/inventories/home/
+
+# Working copy of the build plan (published as an artifact); docs/roadmap.md is the public version
+homelab-plan.html
