@@ -47,7 +47,7 @@ jobs:
           args=()
           for h in s2-lt s1-msk; do
             log=~/ci-logs/plan-${{ github.run_id }}-$h.log
-            ansible-playbook site.yml -l "$h" --check --skip-tags "$CI_SKIP_TAGS" > "$log" 2>&1 || true
+            bash ../scripts/ci-ansible.sh "$log" site.yml -l "$h" --check --skip-tags "$CI_SKIP_TAGS" || true
             args+=("$h=$log")
           done
           rc=0

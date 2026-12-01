@@ -47,7 +47,7 @@ jobs:
           mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
           for h in s2-lt s1-msk; do
             log=~/ci-logs/deploy-${{ github.run_id }}-$h.log
-            ansible-playbook site.yml -l "$h" --skip-tags "$CI_SKIP_TAGS" > "$log" 2>&1 || true
+            bash ../scripts/ci-ansible.sh "$log" site.yml -l "$h" --skip-tags "$CI_SKIP_TAGS" || true
             if ! python3 ../scripts/ci-summary.py "Deploy: $h" "$h=$log" >> "$GITHUB_STEP_SUMMARY"; then
               echo "Deploy to $h failed; stopping before the next server (log on the runner: $log)"; exit 1
             fi
