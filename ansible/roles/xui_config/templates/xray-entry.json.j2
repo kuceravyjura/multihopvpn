@@ -35,7 +35,9 @@
      "outboundTag": "direct"},
     {"type": "field", "ruleTag": "Phase 4: user DNS (port 53) -> AdGuard via dns-out", "port": "53", "network": "tcp,udp",
      "outboundTag": "dns-out"},
+{% if xui_relay_domains | length > 0 %}
     {"type": "field", "domain": {{ xui_relay_domains | to_json }}, "outboundTag": "{{ xui_relay_tag }}"},
+{% endif %}
     {"type": "field", "ip": {{ xui_relay_ips | to_json }}, "outboundTag": "{{ xui_relay_tag }}"},
     {"type": "field", "ruleTag": "Relay: Russia's block list (runetfreedom ru-blocked, updated nightly)",
      "domain": ["{{ xui_relay_blocklist }}"], "outboundTag": "{{ xui_relay_tag }}"},

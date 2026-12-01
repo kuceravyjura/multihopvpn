@@ -89,7 +89,13 @@ Each off unless its setting exists, so a new setup builds without them:
 
 ## Step 5: CI proves it
 
-Batch test still to run (two builds from zero): `lab-build` with setup `fresh`, then `home`.
+Batch test (two builds from zero):
+- [x] `fresh`, 2026-12-01 ([run 46656582179](https://github.com/kuceravyjura/multihopvpn/actions/runs/46656582179)):
+      the generator built both empty VMs in 10 min 42 s, no failures, report printed. Found: the
+      entry panel changed on every run (the panel adds its own `xui-dns-allow` rule when the DNS
+      server is an address); fixed (panel-made `xui-*` rules are not compared), then two runs on
+      the built VMs: 0 changes. Real client over VLESS and WireGuard through both hops: passed.
+- [ ] `home` (the owner's lab settings, with certificates), after a reset.
 
 - [x] `lab-build` input `fresh`: the generator against the reset lab VMs into a throwaway
       inventory, without the owner's vault; certificates self-signed (private addresses); then

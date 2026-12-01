@@ -80,6 +80,7 @@ asked from Prometheus on Server 2 (`scripts/ci-health.py`).
 | "Host key verification failed" | `known_hosts` lost its keys (a timed-out scan) | run the bootstrap again; it now stops if a key is missing |
 | "ansible-galaxy: command not found" | the runner's `.path` lacks `~/.local/bin` | the role manages `.path`; restart the runner |
 | The distro cannot start ("cannot find the path") | it cannot see Windows folders | add `--cd ~` to `wsl` commands |
+| "Timeout (12s) waiting for privilege escalation prompt" (shown as unreachable) | the runner's path to a server stalled for a few seconds (twice on 2026-12-01, Server 2); sudo itself answers in ~12 ms | `timeout = 30` and SSH `retries = 3` in `ansible.cfg`; re-run the job |
 | PC and runner disagree on the same commit | Windows line endings in deployed files | `.gitattributes` (LF for everything deployed) |
 
 ## If the runner is ever suspected compromised
