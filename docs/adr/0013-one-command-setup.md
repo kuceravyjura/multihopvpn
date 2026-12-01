@@ -53,12 +53,31 @@ Constraints:
   the owner's PC configured by hand, and a mistake locks them out (the dead-man switch helps, but
   only a person can confirm).
 
-### Without a domain
+### Certificates
 
-The owner's exit has a real domain for the decoy site, DNS-over-HTTPS/TLS/QUIC and the relay's
-camouflage. The lab proves the same stack runs with a made-up name and self-signed certificates
-(`decoy_selfsigned_if_missing`, `adguard_selfsigned_if_missing`), but phones reject a self-signed
-DoT/DoH server, and a made-up name in Reality's server name is a fingerprint.
+Several services need a certificate clients trust: both panels (HTTPS), the exit's DNS-over-TLS,
+-HTTPS and -QUIC (AdGuard), and the decoy site. Self-signed certificates (the lab's
+`*_selfsigned_if_missing`) are not an option outside the lab: phones reject a self-signed DNS
+server. A public certificate can come two ways, and the owner's servers already use both:
+
+- **A domain name per server**, created by the owner before setup (an A record each, e.g.
+  `entry.<domain>` and `exit.<domain>`). Server 2 works this way. Lifetime 90 days.
+- **A certificate for the server's IP address** from Let's Encrypt (the short-lived profile, 6
+  days), as the 3x-ui install script offers. Server 1 works this way. Needs no domain or DNS.
+
+Lessons from the 2026-11-22 certificate postmortem apply to both: one ACME client per server (two
+clients fought over port 80 for 8 months); every service that reads the certificate must be
+reloaded after a renewal (3x-ui and AdGuard read it only at start); and a renewal that restarts
+x-ui also restarts Xray, cutting users off for a few seconds, so it must happen at night.
+
+What an IP certificate cannot do:
+- **Android's Private DNS** (system DNS-over-TLS) takes only a host name, not an address, so
+  Android users need a domain for it. DNS-over-HTTPS by URL (browsers, iOS profiles, apps) works
+  with an address.
+- **Reality's camouflage name** must be a host name. Without a domain the exit's relay uses a
+  public site, as the entry's Reality already does.
+- **Renewal every few days:** a failed renewal is an outage within days, not months; the existing
+  `shortlived` certificate alert (runbook 07) covers it.
 
 ## Decision
 
@@ -70,16 +89,23 @@ checked by the CI plan job: 0 changes on both servers):
    The playbook-level `group_vars` keep only what is true for any setup. Role defaults take the
    values that today only make sense because the vault has them (see the switches below).
    `ansible.cfg` keeps pointing at `inventories/home`, so existing commands keep working.
-2. **Make the personal parts optional**, each off unless its setting exists:
+2. **Certificates from code** (new role, both servers), always from a public CA:
+   - `--domain <domain>`: certificates for `entry.<domain>` and `exit.<domain>`; the generator first
+     checks both names resolve to the given addresses and stops otherwise;
+   - no domain: IP-address certificates (short-lived profile).
+   One ACME client (acme.sh, which supports both kinds), issuing through the decoy's nginx where it
+   holds port 80 and standalone otherwise; one deploy hook that restarts every reader (x-ui,
+   AdGuard, nginx) at night, never during the day. The exit's DNS services, the decoy site and the
+   panels then run in both modes; only the limits above differ.
+3. **Make the personal parts optional**, each off unless its setting exists:
    | Part | Off means | On with |
    |---|---|---|
-   | Domain | decoy site and DoT/DoH/DoQ off; AdGuard serves the VPN users only; relay camouflage uses a public site, as the entry's Reality already does | `--domain` (certificates by acme.sh, as on Server 2) |
    | Telegram bot (users, alerts) | users from the panel; alerts only in Grafana | bot token + chat id |
    | ntfy watcher | none | topic |
    | Monitoring stack on the exit | node exporter only | `--monitoring` (needs the 1 GB exit) |
    | Relay list (sites that should leave through Russia) | empty: everything leaves through the exit | a list in the inventory |
    | Management tunnel | public SSH, key only | ADR 0001 / 0003 stage B, after setup |
-3. **The generator**, `scripts/new-homelab.sh <name> --entry <ip> --exit <ip> [--domain <name>]`:
+4. **The generator**, `scripts/new-homelab.sh <name> --entry <ip> --exit <ip> [--domain <domain>]`:
    - checks it can log in as root with a key on both, and that both run Debian 13;
    - writes `inventories/<name>/` from templates (hosts, the two host_vars, the owner's public key);
    - generates the vault password (`~/.ansible/<name>-vault-pass`, mode 600) and an encrypted vault
@@ -89,13 +115,16 @@ checked by the CI plan job: 0 changes on both servers):
      VLESS link and WireGuard QR code, and where all of them are stored.
    `inventories/*/` is ignored by git except `home/` and `example/`; the owner decides to commit
    their own (vault encrypted), as this repository does.
-4. **CI proves it:** `lab-build` gets a `fresh` choice that runs the generator against the lab VMs
+5. **CI proves it:** `lab-build` gets a `fresh` choice that runs the generator against the lab VMs
    into a throwaway inventory, with no access to the owner's vault, then the same client test.
-5. **README:** "Set it up yourself": requirements, the one command, what comes out, what to switch
+   The lab VMs have private addresses, so no public CA can issue for them: there the role falls
+   back to self-signed (lab only, as today). Real issuance is proven once per mode on a spare VPS.
+6. **README:** "Set it up yourself": requirements, the one command, what comes out, what to switch
    on later.
 
-**Public SSH (key only) is the default**; the tunnel stays a documented later step. Without a domain
-the DNS services that need a trusted certificate stay off rather than run self-signed.
+**Public SSH (key only) is the default**; the tunnel stays a documented later step. **Certificates
+are always public:** a domain if the owner has one (recommended, needed for Android's Private DNS),
+otherwise IP certificates; self-signed only in the lab.
 
 Not in scope: other operating systems than Debian 13, more than one entry or exit, a button app
 (the roadmap keeps it as a later idea), and moving the owner's servers onto the generator.
@@ -109,6 +138,6 @@ Not in scope: other operating systems than Debian 13, more than one entry or exi
   drift apart, so the CI `fresh` build is the guard; the owner's `host_vars` keep their history
   (ports, removal lists) on purpose, since changing them would touch production.
 - Watch: Ansible's precedence after the move (step 1's pull request must show 0 changes on both
-  servers, and a `lab-build` must stay green); acme.sh with a new domain needs port 80 open on the
-  exit during setup; generated secrets must never land in git (the lint workflow's
+  servers, and a `lab-build` must stay green); issuing needs port 80 reachable on both servers (the
+  firewall role opens it when the certificate role is on); generated secrets must never land in git (the lint workflow's
   `scripts/check-vault-encrypted.sh` already fails on any unencrypted `vault.yml`, wherever it is).
