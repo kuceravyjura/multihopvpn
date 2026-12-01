@@ -3,9 +3,8 @@
 **A two-hop VPN for family and friends, run as code: two small VPS, Ansible, CI with approvals,
 and a lab that rebuilds everything from zero.**
 
-In daily use by about 20 people. Built and operated by one person as a sysadmin / DevOps
-portfolio: every change goes through a pull request, every decision has an ADR, every incident a
-postmortem.
+In daily use by about 20 people. Built and run by one person: every change goes through a pull
+request, every decision has an ADR, every incident a postmortem.
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![lint](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml/badge.svg)](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml)
@@ -30,7 +29,7 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
 ## Contents
 
 - [Highlights](#highlights)
-- [Skills shown](#skills-shown)
+- [Engineering practices](#engineering-practices)
 - [How traffic flows](#how-traffic-flows)
 - [How changes ship](#how-changes-ship)
 - [Recovery and monitoring](#recovery-and-monitoring)
@@ -63,11 +62,11 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
   ([ADR 0007](docs/adr/0007-reachability-checker.md)).
 - **Written down.** 13 architecture decisions, 18 runbooks, 3 postmortems.
 
-## Skills shown
+## Engineering practices
 
-| Area | Where to look |
+| Practice | How it is done here |
 |---|---|
-| Linux administration and hardening | [inventory and cleanup](docs/inventory/README.md) of two inherited servers; key-only SSH, `ops` with sudo, unattended upgrades ([test log](docs/tests/2026-11-22-first-ansible-runs.md)) |
+| Linux administration and hardening | an [audit](docs/inventory/README.md) of two hand-built servers before any code touched them; key-only SSH, `ops` with sudo, unattended upgrades ([test log](docs/tests/2026-11-22-first-ansible-runs.md)) |
 | Network security | default-deny nftables with a dead-man switch ([ADR 0002](docs/adr/0002-firewall-own-nftables-table.md), [runbook 02](docs/runbooks/02-firewall-change.md)); admin access only over a WireGuard management network ([ADR 0001](docs/adr/0001-management-overlay.md)) |
 | Infrastructure as code | 22 Ansible roles, idempotent (a second run changes nothing), lint in CI ([roles](ansible/roles/README.md)) |
 | CI/CD | plan on pull request, deploy after approval with health checks, secrets kept off public logs ([ADR 0012](docs/adr/0012-ci-runner.md), [runbook 16](docs/runbooks/16-ci-runner.md)) |
@@ -82,7 +81,12 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
 <p align="center"><img src="docs/img/routing.svg" alt="Users connect to the entry server in their own country. Domestic traffic leaves directly; services blocked there go over a relay to the exit server abroad. DNS goes through the relay to AdGuard Home on the exit server, with a 1.1.1.1 fallback if the exit server is down." width="100%"></p>
 
 - **One address for users.** The entry server decides per connection: blocked services over the
-  relay to the global internet, everything else directly to the domestic internet.
+  relay to the global internet, everything else directly to the domestic internet. It is an
+  allow-list: nothing crosses the border unless listed, the opposite of the usual "everything
+  abroad except domestic sites", so far less traffic takes the relay.
+- **A fixed front door.** Users set up their device once, for the entry. Everything behind it can
+  change: the exit has moved between a few providers, each switch a few seconds of lag
+  for users and no work on their devices ([background](docs/inventory/README.md#background)).
 - **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
   (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS
   ([ADR 0004](docs/adr/0004-per-user-dns-identity.md)).
@@ -179,7 +183,7 @@ The defaults are set for Russia. For another country, change these in your inven
 
 | | |
 |---|---|
-| **Architecture decisions** ([`docs/adr/`](docs/adr/)) | [0001](docs/adr/0001-management-overlay.md) management WireGuard network · [0002](docs/adr/0002-firewall-own-nftables-table.md) firewall in its own nftables table · [0003](docs/adr/0003-panel-state-and-admin-access.md) panel state and admin access · [0004](docs/adr/0004-per-user-dns-identity.md) per-user DNS identity · [0005](docs/adr/0005-monitoring-placement.md) monitoring placement · [0006](docs/adr/0006-reality-camouflage.md) Reality camouflage · [0007](docs/adr/0007-reachability-checker.md) reachability checker · [0008](docs/adr/0008-relay-by-block-list.md) relay by block list · [0009](docs/adr/0009-traffic-stats.md) traffic per user · [0010](docs/adr/0010-users-from-telegram.md) users from Telegram · [0011](docs/adr/0011-panels-from-code.md) panels from code · [0012](docs/adr/0012-ci-runner.md) CI runner · [0013](docs/adr/0013-one-command-setup.md) one-command setup |
+| **Architecture decisions** ([`docs/adr/`](docs/adr/)) | [0001](docs/adr/0001-management-overlay.md) management WireGuard network · [0002](docs/adr/0002-firewall-own-nftables-table.md) firewall in its own nftables table · [0003](docs/adr/0003-panel-state-and-admin-access.md) panel state and admin access · [0004](docs/adr/0004-per-user-dns-identity.md) per-user DNS identity · [0005](docs/adr/0005-monitoring-placement.md) monitoring placement · [0006](docs/adr/0006-reality-camouflage.md) Reality camouflage · [0007](docs/adr/0007-reachability-checker.md) reachability checker · [0008](docs/adr/0008-relay-by-block-list.md) relay by block list · [0009](docs/adr/0009-traffic-stats.md) traffic per user · [0010](docs/adr/0010-users-from-telegram.md) users from Telegram · [0011](docs/adr/0011-panels-from-code.md) panels from code · [0012](docs/adr/0012-ci-runner.md) CI runner · [0013](docs/adr/0013-one-command-setup.md) one-command setup · [0014](docs/adr/0014-fleet.md) a fleet with Terraform (proposed) |
 | **Runbooks** ([`docs/runbooks/`](docs/runbooks/)) | from the [first Ansible run](docs/runbooks/01-first-ansible-run.md) and [firewall changes](docs/runbooks/02-firewall-change.md) to [recovering from zero](docs/runbooks/09-recover-from-zero.md), [building from code](docs/runbooks/15-build-from-code.md), [the CI runner](docs/runbooks/16-ci-runner.md) and [certificates](docs/runbooks/17-certificates.md) |
 | **Postmortems** ([`docs/postmortems/`](docs/postmortems/)) | [panel node-sync storm](docs/postmortems/2026-11-22-panel-node-sync-storm.md) · [TLS certificates expiring "sometimes"](docs/postmortems/2026-11-22-tls-certificates.md) · [AdGuard as an open resolver](docs/postmortems/adguard-open-resolver.md) |
 | **Plans and options** ([`docs/plans/`](docs/plans/)) | [roadmap](docs/roadmap.md) · [CI deploys](docs/plans/ci-deploys.md) · [one-command setup](docs/plans/one-command-setup.md) · [CI runner options](docs/ci-runner-options.md) · [mobile whitelist blocks](docs/whitelist-bypass-options.md) (options, not built) |
