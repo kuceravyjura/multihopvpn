@@ -135,6 +135,12 @@ servers** in the CI plan job, as in ADR 0013.
      cheaper 512 MB entry possible?).
    - Can the node agent's API listen on the tunnel address only?
    - What the panel exposes for automation (API for nodes, hosts, users; Prometheus metrics).
+   - **Done 2026-12-02: go** ([test log](../tests/2026-12-02-remnawave-spike.md)). The entry relays
+     to two exits through a `leastPing` balancer; one exit off costs one request and recovers in
+     15 s; both off stops all traffic (so it really goes through them); nodes keep serving with
+     the panel down. Nodes need 1 GB (a 512 MB entry is not realistic); the node agent listens on
+     all addresses, so the firewall closes its port; automation needs an API token, bootstrapped
+     once with the admin login.
 3. **Ansible roles for the fleet:** `remnawave_panel` (control node: panel, its database,
    subscription page behind nginx with a real certificate) and `remnawave_node` (pinned image
    digest, agent API on `wg-mgmt` only, firewall). Nodes and their Xray profiles are registered
@@ -175,8 +181,8 @@ servers** in the CI plan job, as in ADR 0013.
 - **Harder:** two stacks to keep current (3x-ui on the pair, Remnawave on the fleet); Docker on
   fleet nodes; the lab script and, for clouds, Terraform with its state file (local, git-ignored); a Postgres database on the
   control node that needs backups and the restore drill like the panels do.
-- **Memory:** fleet nodes cost more than the 512 MB entry (1 GB by Remnawave's docs; the spike
-  measures it). The control node needs 2–4 GB.
+- **Memory:** fleet nodes cost more than the 512 MB entry (1 GB by Remnawave's docs, confirmed
+  by the spike: 375–408 MB used on a 1 GB node). The control node needs 2–4 GB.
 - **New trust:** the owner's user joins "Hyper-V Administrators", which is close to administrator
   on the PC (it can attach any disk to a VM); the owner is an administrator already, so this
   only removes the elevation prompt for lab VMs. The CI distro cannot use it: Windows interop is
