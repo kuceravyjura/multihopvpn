@@ -25,6 +25,9 @@ jobs:
       - name: yamllint
         run: yamllint .
 
+      - name: No inventory overrides the design from its group_vars/all (ignored by Ansible)
+        run: python3 scripts/check-inventory-all.py
+
       - name: Install collections
         working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yml

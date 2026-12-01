@@ -20,3 +20,7 @@ alertmanager_listen: 127.0.0.1:9093
 alertmanager_telegram_bot_token: "{{ vault_telegram_bot_token | default('') }}"
 alertmanager_telegram_chat_id: "{{ vault_telegram_chat_id | default(0) }}"
 alertmanager_watchdog_url: ""             # healthchecks.io ping URL (dead man's switch)
+
+# The chain's servers as the alert rules name them (the first host of each group).
+monitoring_entry_host: "{{ groups['xray_entry'] | first }}"
+monitoring_exit_host: "{{ groups['xray_exit'] | first }}"

@@ -1,21 +1,47 @@
 ---
-# Template for inventories/<name>/group_vars/all/vault.yml. Copy it, fill in real values, then encrypt:
+# Template for inventories/<name>/group_vars/all/vault.yml: every secret the code reads (ADR 0013).
+# The generator (ADR 0013 step 4) will write this for you; by hand: copy it, fill in, encrypt:
 #   cp vault.example.yml inventories/<name>/group_vars/all/vault.yml
 #   ansible-vault encrypt inventories/<name>/group_vars/all/vault.yml
-# CI refuses to pass if vault.yml is committed unencrypted.
+# CI refuses to pass if a vault.yml is committed unencrypted. Values below are placeholders
+# (203.0.113.0/24 and example.org are reserved for documentation).
+#
+# Names: the code was written for this repository's two servers, so some secrets carry their
+# names (s1 = the entry server, s2 = the exit server).
 
+# --- Required -------------------------------------------------------------------------------
+# The servers' public addresses (the inventory's host_vars refer to them).
 vault_s1_public_ip: "203.0.113.11"
 vault_s2_public_ip: "203.0.113.12"
 
-# One private key per host: wg genkey | tee priv | wg pubkey > pub
+# --- Optional: each part is off unless its setting is here ----------------------------------
+# The exit's domain: the decoy site, DNS-over-TLS/HTTPS/QUIC by name, the relay's own camouflage
+# (ADR 0006). Without it: IP certificates and a public site as the relay's camouflage (ADR 0013).
+vault_s2_domain: "exit.example.org"
+# The entry's domain: only for user configs made by the Telegram bot (ADR 0010).
+vault_s1_domain: "entry.example.org"
+
+# Sites that should always leave through the exit (on top of Russia's block list), e.g.
+# ["domain:example.org", "geosite:openai"]. Empty: the block list alone.
+vault_xray_relay_domains: []
+
+# Management tunnel (ADR 0001): one private key per host in group wg_mgmt.
+#   wg genkey | tee priv | wg pubkey > pub
 # The matching public keys go in inventories/<name>/host_vars/<host>.yml (they are not secret).
 vault_wg_mgmt_private_keys:
   s1-msk: "TODO"
   s2-lt: "TODO"
-  vm-staging: "TODO"
-  vm-ctl: "TODO"
 
-# Phase 6 alerts. Bot from @BotFather; chat id = your numeric Telegram id (from getUpdates after
-# you message the bot once).
+# Telegram: alerts (monitoring_enabled) and the bot (reach_bot_enabled). Bot from @BotFather;
+# chat id = your numeric Telegram id (from getUpdates after you message the bot once).
 vault_telegram_bot_token: "TODO"
 vault_telegram_chat_id: 0
+# The bot's user management (ADR 0010): 3x-ui API tokens (scope node-sync), one per panel.
+vault_xui_token_s1: ""
+vault_xui_token_s2: ""
+
+# ntfy topic for the watcher (watcher_enabled): a long random string; anyone who knows it can read.
+vault_ntfy_topic: "TODO"
+
+# Grafana on the home control node (role grafana).
+vault_grafana_admin_password: "TODO"
