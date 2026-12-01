@@ -1,79 +1,111 @@
-# Homelab
+# multihopvpn
+
+**A two-hop VPN for family and friends, run as code: two small VPS, Ansible, CI with approvals,
+and a lab that rebuilds everything from zero.**
 
 [![lint](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml/badge.svg)](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml)
+[![deploy](https://github.com/kuceravyjura/multihopvpn/actions/workflows/deploy.yml/badge.svg)](https://github.com/kuceravyjura/multihopvpn/actions/workflows/deploy.yml)
+![Ansible](https://img.shields.io/badge/Ansible-ee0000?logo=ansible&logoColor=white)
+![Debian 13](https://img.shields.io/badge/Debian-13-a81d33?logo=debian&logoColor=white)
+![Xray / 3x-ui](https://img.shields.io/badge/Xray-3x--ui-2b6cb0)
 
-Two small VPS servers and a home Hyper-V host, managed as code.
+Users press "on" in an ordinary VPN app and connect to one address. The **entry server** (Moscow,
+512 MB) splits their traffic: Russian sites leave directly and stay fast; blocked services go
+through a disguised relay to the **exit server** (Lithuania, 1 GB), which also filters everyone's
+DNS with AdGuard Home. Management (SSH, panels, metrics) never faces the internet: it runs over a
+separate WireGuard network from home.
 
-The servers run a two-hop VPN (Xray / 3x-ui) for family and friends who just press "on" in the
-app. **Server 1** (Moscow) is the entry point and splits traffic: Russian sites go out directly,
-blocked services go over a relay to **Server 2** (Lithuania), the exit node. Server 2 also runs
-AdGuard Home, so everyone's DNS is filtered. Everything heavy (Ansible, Git, monitoring, test VMs)
-runs at home and reaches the servers over a separate management WireGuard network. SSH, panels
-and metrics are never exposed to the internet.
+Everything (both servers, their panels, certificates, firewall, monitoring) is described in this
+repository and applied by Ansible. The same code builds a new pair of servers with one command.
+
+## Contents
+
+- [Highlights](#highlights)
+- [How traffic flows](#how-traffic-flows)
+- [How changes ship](#how-changes-ship)
+- [Recovery and monitoring](#recovery-and-monitoring)
+- [Set it up yourself](#set-it-up-yourself)
+- [Documentation](#documentation)
+- [Repository layout](#repository-layout)
+- [Tech stack](#tech-stack)
+- [Working on this repository's own servers](#working-on-this-repositorys-own-servers)
+
+## Highlights
+
+- **Split routing that keeps up by itself.** A hand-made list plus Russia's public block list,
+  refreshed nightly, decide what takes the relay ([ADR 0008](docs/adr/0008-relay-by-block-list.md)).
+- **A relay that looks like a normal website.** VLESS + Reality, borrowing the exit server's own
+  small site, so name, address and certificate match ([ADR 0006](docs/adr/0006-reality-camouflage.md)).
+- **Panels from code.** Inbounds, routing, relay and WARP are generated from Ansible; keys are made
+  on the server and kept; 3x-ui upgrades go through the lab first ([ADR 0011](docs/adr/0011-panels-from-code.md)).
+- **Pull request → plan → approval → deploy.** A self-hosted runner shows what would change on
+  both servers, then deploys after approval with health checks between servers. Public Actions
+  logs never contain server output ([ADR 0012](docs/adr/0012-ci-runner.md)).
+- **Rebuilt from zero on demand.** A CI job turns two empty VMs into the working chain, checks that a
+  second run changes nothing, and passes a real client through both hops ([runbook 15](docs/runbooks/15-build-from-code.md)).
+- **Certificates from code.** Let's Encrypt for a domain or a bare IP address; renewals restart
+  services at night, not mid-evening ([runbook 17](docs/runbooks/17-certificates.md)).
+- **New users from Telegram.** A button makes a person's WireGuard config and QR code, applied live
+  ([ADR 0010](docs/adr/0010-users-from-telegram.md)).
+- **Checked, not assumed.** Agents test sites from Moscow, through the users' own routing and from
+  Lithuania; an alert fires when users can't open a site that Lithuania can ([ADR 0007](docs/adr/0007-reachability-checker.md)).
+- **Written down.** 13 architecture decisions, 18 runbooks, 3 postmortems.
 
 ## How traffic flows
 
 <p align="center"><img src="docs/img/routing.svg" alt="Users connect to Server 1 in Moscow. Russian traffic leaves directly; blocked services go over a relay to Server 2 in Lithuania. DNS goes through the relay to AdGuard Home on Server 2, with a 1.1.1.1 fallback if Server 2 is down." width="100%"></p>
 
-- **Users** only ever talk to one address. Server 1's split routing decides per connection: a
-  hand-made list of blocked services, plus Russia's public block list (refreshed nightly,
-  [ADR 0008](docs/adr/0008-relay-by-block-list.md)), goes over the relay; everything else stays
-  local and fast.
-- **New users in seconds:** a Telegram button creates a person's WireGuard inbound and sends the
-  `.conf` and a QR code; add devices, resend, disable or delete the same way. Applied live, no
-  restart ([ADR 0010](docs/adr/0010-users-from-telegram.md)).
-- **Checked, not assumed:** agents on both servers test sites from Moscow, through the users' own
-  routing, and from Lithuania. A Telegram bot answers `/check site.com`, and an alert fires when
-  users can't open a site that Lithuania can ([ADR 0007](docs/adr/0007-reachability-checker.md)).
-- **The relay hop** is VLESS over xhttp with Reality, and pretends to be Server 2's own small
-  website, so name, address and certificate all match ([ADR 0006](docs/adr/0006-reality-camouflage.md)).
-- **DNS** from Server 1 users is caught on port 53 and sent through the relay to AdGuard Home's
-  DNS-over-HTTPS. AdGuard blocks ads and trackers, then asks Quad9 / Control D over encrypted DNS.
-- **Reliability over cleverness:** if Server 2 is down for maintenance, Server 1 answers DNS from
-  1.1.1.1 after 1.5 s and Russian traffic keeps working. Users never have to change anything
-  ([runbook 05](docs/runbooks/05-moscow-dns-via-adguard.md), [ADR 0004](docs/adr/0004-per-user-dns-identity.md)).
+- **One address for users.** The entry server decides per connection: blocked services over the
+  relay, everything else locally.
+- **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
+  (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS
+  ([ADR 0004](docs/adr/0004-per-user-dns-identity.md)).
+- **Reliability over cleverness.** If the exit server is down, the entry answers DNS from 1.1.1.1
+  after 1.5 s and Russian traffic keeps working; users never change anything
+  ([runbook 05](docs/runbooks/05-moscow-dns-via-adguard.md)).
 
-## How changes ship, and how it recovers
+## How changes ship
 
-<p align="center"><img src="docs/img/pipeline.svg" alt="Deploy: commit, CI lint, staging VM, Server 2, Server 1. Recover: nightly backups pulled home, encrypted kit on Google Drive, monthly restore drill on staging. Observe: probes and metrics, Prometheus and Alertmanager on Server 2, alerts by Telegram or ntfy, Grafana at home." width="100%"></p>
+```mermaid
+flowchart LR
+    PR["Pull request"] --> LINT["lint<br/>(GitHub runners)"]
+    PR --> PLAN["plan: --check on<br/>both servers<br/>(home runner)"]
+    PLAN --> MERGE["merge to main"]
+    MERGE --> OK{"owner<br/>approves"}
+    OK --> H1["health check"] --> S2["Server 2<br/>(exit)"] --> H2["health check"] --> S1["Server 1<br/>(entry)"] --> H3["health check"]
+    LAB["lab-build (manual):<br/>empty VMs → working chain<br/>→ second run → real client"] -.-> PR
+```
 
-- **Deploy.** Every push is linted in GitHub Actions. Ansible applies roles to the Hyper-V staging
-  VM first, then Server 2, then Server 1, one host at a time, over the management network as the
-  `ops` user (root login is off). Firewall changes arm a dead-man switch that rolls them back after
-  20 minutes unless access is proven.
+- **Lint** runs on every push. **Plan** runs `ansible-playbook --check` against both servers from a
+  self-hosted runner in its own WSL distro, which is off unless switched on ([runbook 16](docs/runbooks/16-ci-runner.md)).
+- **Deploy** waits for the owner's approval, then applies Server 2, then Server 1, and stops at the
+  first failed health check. Firewall, SSH hardening and the management tunnel stay manual on
+  purpose: a mistake there locks you out, and the firewall's dead-man switch needs a person.
+- **Only summaries reach GitHub** (task names and counts). Full logs stay on the runner, because
+  the repository and its Actions logs are public.
+
+## Recovery and monitoring
+
 - **Recover.** Nightly backups of panel databases and configs are pulled home and packed into an
-  encrypted, versioned recovery kit on Google Drive (restic). One password in a password manager
-  opens everything: SSH keys, vault, repository, server backups. A monthly drill rebuilds staging
-  from the kit; a fresh VM becomes a working server in about 5 minutes
-  ([runbook 08](docs/runbooks/08-recovery-kit.md), [runbook 09](docs/runbooks/09-recover-from-zero.md)).
-- **Observe.** Prometheus and Alertmanager on Server 2 probe both servers from both sides and send
-  Telegram alerts for services, certificates and stale backups. Server 1 watches the watcher and
-  pushes to ntfy if Server 2's monitoring disappears. Grafana at home shows the history
-  ([ADR 0005](docs/adr/0005-monitoring-placement.md), [runbook 07](docs/runbooks/07-monitoring.md)).
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `ansible/` | `site.yml`, the generator `setup.yml`, the shared design (`group_vars/all/`); each setup's inventory and encrypted vault in `inventories/<name>/` (this repository's: `home`) |
-| `ansible/roles/` | **Base:** `common`, `hardening`, `wg_mgmt`, `firewall` · **Services:** `xui`, `adguard`, `dns_identity`, `decoy_site` · **Backups:** `backup`, `recovery_kit` · **Monitoring:** `node_exporter`, `blackbox_exporter`, `monitoring`, `watcher`, `grafana`, `reach`, `reach_bot`, `xui_exporter` · **Relay list:** `geodata` |
-| `scripts/` | Backup pull (`Backup-Vps.ps1`), recovery-kit task, home launcher (`Open-Homelab.ps1`), one-off migration helpers |
-| `homelab-vms/` | Hyper-V VM creation (`New-LabVm.ps1`) |
-| `docs/adr/` | Architecture decisions and the reasons behind them |
-| `docs/runbooks/` | Step-by-step procedures, from first Ansible run to recovering from zero |
-| `docs/postmortems/` | Incident write-ups |
-| `docs/tests/` | Test logs: what was checked, and how |
-| `.github/workflows/` | Lint, plan (pull requests), deploy (after approval), lab build (manual) |
+  encrypted, versioned recovery kit on Google Drive (restic). One password opens everything. A
+  monthly drill rebuilds a server from the kit ([runbook 08](docs/runbooks/08-recovery-kit.md),
+  [runbook 09](docs/runbooks/09-recover-from-zero.md)).
+- **Observe.** Prometheus and Alertmanager on the exit server probe both servers from both sides
+  and alert by Telegram (services, certificates, stale backups, blocked sites). The entry server
+  watches the watcher and pushes to ntfy if monitoring disappears. Grafana at home shows the
+  history ([ADR 0005](docs/adr/0005-monitoring-placement.md), [runbook 07](docs/runbooks/07-monitoring.md)).
 
 ## Set it up yourself
 
-Two fresh VPS and one command (ADR 0013; [plan](docs/plans/one-command-setup.md)).
+Two fresh VPS and one command ([ADR 0013](docs/adr/0013-one-command-setup.md),
+[plan](docs/plans/one-command-setup.md)).
 
 **You need:**
 - **Two servers** running Debian 13 that let root in with your SSH key, as most providers set
   them up. The entry server, where users connect, needs 512 MB; this design puts it in Russia. The
   exit server, where traffic leaves, needs 1 GB.
-- **One machine to run it from:** Linux or WSL, with `ansible-core` (`pip install ansible-core`) and `ssh`.
+- **One machine to run it from:** Linux or WSL, with `ansible-core` (`pip install ansible-core`)
+  and `ssh`.
 - **A domain (optional).** Point `entry.<domain>` and `exit.<domain>` at the two servers first.
   Without one, certificates are issued for the addresses. Everything still works, except Android's
   system "Private DNS", which needs a name.
@@ -103,18 +135,57 @@ the same playbook: `ansible-playbook -i inventories/mysetup/hosts.yml --vault-pa
 - the reachability checks;
 - the management tunnel.
 
-`vault.example.yml` lists the secrets each one needs.
+[`vault.example.yml`](ansible/vault.example.yml) lists the secrets each one needs.
 
-## Getting started (this repository's own servers)
+## Documentation
 
-1. **Back up first.** Follow [docs/runbooks/00-inventory-and-backup.md](docs/runbooks/00-inventory-and-backup.md).
-2. **Set up Ansible in WSL.** Follow [docs/runbooks/01-first-ansible-run.md](docs/runbooks/01-first-ansible-run.md).
-3. **Build the staging VM** ([runbook 03](docs/runbooks/03-staging-vm.md)) and run everything there first.
-4. **Then Server 2, then Server 1**, one host at a time.
+| | |
+|---|---|
+| **Architecture decisions** ([`docs/adr/`](docs/adr/)) | [0001](docs/adr/0001-management-overlay.md) management WireGuard network · [0002](docs/adr/0002-firewall-own-nftables-table.md) firewall in its own nftables table · [0003](docs/adr/0003-panel-state-and-admin-access.md) panel state and admin access · [0004](docs/adr/0004-per-user-dns-identity.md) per-user DNS identity · [0005](docs/adr/0005-monitoring-placement.md) monitoring placement · [0006](docs/adr/0006-reality-camouflage.md) Reality camouflage · [0007](docs/adr/0007-reachability-checker.md) reachability checker · [0008](docs/adr/0008-relay-by-block-list.md) relay by block list · [0009](docs/adr/0009-traffic-stats.md) traffic per user · [0010](docs/adr/0010-users-from-telegram.md) users from Telegram · [0011](docs/adr/0011-panels-from-code.md) panels from code · [0012](docs/adr/0012-ci-runner.md) CI runner · [0013](docs/adr/0013-one-command-setup.md) one-command setup |
+| **Runbooks** ([`docs/runbooks/`](docs/runbooks/)) | from the [first Ansible run](docs/runbooks/01-first-ansible-run.md) and [firewall changes](docs/runbooks/02-firewall-change.md) to [recovering from zero](docs/runbooks/09-recover-from-zero.md), [building from code](docs/runbooks/15-build-from-code.md), [the CI runner](docs/runbooks/16-ci-runner.md) and [certificates](docs/runbooks/17-certificates.md) |
+| **Postmortems** ([`docs/postmortems/`](docs/postmortems/)) | [panel node-sync storm](docs/postmortems/2026-11-22-panel-node-sync-storm.md) · [TLS certificates expiring "sometimes"](docs/postmortems/2026-11-22-tls-certificates.md) · [AdGuard as an open resolver](docs/postmortems/adguard-open-resolver.md) |
+| **Plans** ([`docs/plans/`](docs/plans/)) | [CI deploys](docs/plans/ci-deploys.md) · [one-command setup](docs/plans/one-command-setup.md) · [CI runner options](docs/ci-runner-options.md) |
 
-## Safety rules
+## Repository layout
 
-1. Before any SSH or firewall change: keep a second session open and check the provider's web console works.
-2. Every change runs on `vm-staging` first.
-3. Commit before applying, so there is always a known-good version.
-4. Secrets live only in the encrypted vault. No real IPs, UUIDs, keys, domains or client names anywhere else.
+| Path | Contents |
+|---|---|
+| `ansible/site.yml` | Everything, both servers and the home control node |
+| `ansible/setup.yml` | The generator: a new setup's inventory and vault from two addresses |
+| `ansible/group_vars/all/` | The shared design: the chain, the management tunnel, certificate paths |
+| `ansible/inventories/<name>/` | One setup each: hosts, settings, encrypted vault (this repository's: `home`) |
+| `ansible/roles/` | **Base:** `common`, `hardening`, `wg_mgmt`, `firewall` · **VPN:** `xui`, `xui_config`, `certs`, `geodata`, `adguard`, `dns_identity`, `decoy_site` · **Backups:** `backup`, `recovery_kit` · **Monitoring:** `node_exporter`, `blackbox_exporter`, `monitoring`, `watcher`, `grafana`, `reach`, `reach_bot`, `xui_exporter` · **CI:** `gha_runner` ([details](ansible/roles/README.md)) |
+| `scripts/` | `new-homelab.sh` (one-command setup), CI on/off (`Start-Ci.ps1`, `Stop-Ci.ps1`), CI helpers, backup pull, lab client test |
+| `homelab-vms/` | Hyper-V lab VMs |
+| `docs/` | ADRs, runbooks, postmortems, plans, test logs |
+| `.github/workflows/` | `lint`, `plan` (pull requests), `deploy` (after approval), `lab-build` (manual) |
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| VPN | Xray via 3x-ui (VLESS + Reality, XHTTP, WireGuard inbounds), Cloudflare WARP |
+| DNS | AdGuard Home (DNS-over-HTTPS / TLS / QUIC), nginx |
+| Configuration | Ansible, Ansible Vault, nftables, systemd |
+| Certificates | acme.sh, Let's Encrypt (domain and IP-address certificates) |
+| CI/CD | GitHub Actions, a self-hosted runner in WSL |
+| Lab | Hyper-V, Debian 13 VMs with clean checkpoints |
+| Monitoring | Prometheus, Alertmanager, blackbox and node exporters, Grafana, Telegram, ntfy |
+| Backups | restic, rclone, Google Drive |
+
+## Working on this repository's own servers
+
+1. **Back up first** ([runbook 00](docs/runbooks/00-inventory-and-backup.md)) and set up Ansible in
+   WSL ([runbook 01](docs/runbooks/01-first-ansible-run.md)).
+2. **Change in a branch, open a pull request.** The plan job shows what would change on each
+   server; anything that touches a server is explained before it is approved.
+3. **Lab first** for anything that builds or upgrades: reset the lab VMs and run `lab-build`
+   ([runbook 15](docs/runbooks/15-build-from-code.md)).
+4. **Merge, approve the deploy:** Server 2, health check, Server 1, health check.
+
+**Safety rules**
+1. Firewall, SSH and tunnel changes go from the PC, never CI, with a second session open and the
+   provider's web console checked ([runbook 02](docs/runbooks/02-firewall-change.md)).
+2. Commit before applying, so there is always a known-good version.
+3. Secrets live only in the encrypted vault. No real IPs, UUIDs, keys, domains or client names
+   anywhere else in the repository.
