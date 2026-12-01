@@ -62,7 +62,7 @@ Telegram messages show [prod] or [staging]. Resolved ones start with "Resolved:"
 
 ## Add a probe
 
-1. Add an entry to `monitoring_probes` in `host_vars/s2-lt.yml`:
+1. Add an entry to `monitoring_probes` in `inventories/home/host_vars/s2-lt.yml`:
    `{name, prober: s1-msk|s2-lt, module: tcp_connect|doh|https_reachable, target, cert: normal|shortlived}`.
    Addresses come from the vault.
 2. Apply it: `ansible-playbook site.yml -l s2-lt --tags monitoring`.

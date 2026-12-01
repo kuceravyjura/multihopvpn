@@ -1,9 +1,10 @@
 # ADR 0013: one-command setup for a new owner
 
-**Status:** proposed 2026-12-01 (roadmap E, the part after milestone 1). Revised the same day:
-the design moves to role defaults (the first draft kept it in playbook-level `group_vars`, which
-an inventory cannot override), the generator is a playbook, and a private settings repository is
-recorded as a later option.
+**Status:** accepted 2026-12-01 (roadmap E, the part after milestone 1). Revised before
+acceptance: the generator is a playbook, a private settings repository is a later option, and the
+design left the group-specific playbook files. Corrected during step 1 (same day): design that
+other hosts read lives in playbook-level `group_vars/all/`, not in role defaults (see "Where the
+design lives").
 
 ## Context
 
@@ -35,18 +36,25 @@ Constraints:
   `group_vars/<group>`, inventory `host_vars`, playbook `host_vars`. So anything in the
   playbook-level `ansible/group_vars/` (today: the owner's keys in `all`, the chain's whole design
   in `xray_entry` / `xray_exit`) beats the same group in any inventory: a second setup could change
-  it only per host. Only **role defaults** sit below every inventory.
+  it only per host. Only **role defaults** sit below every inventory, and playbook
+  `group_vars/all` sits below every inventory level except the inventory's own `all`.
+- **Role defaults are invisible to other hosts.** `hostvars[<host>]` carries the inventory and
+  `group_vars` levels only. The entry server reads the exit's inbounds, address and domain, and
+  every tunnel peer builds the others' endpoints from `wg_mgmt_port`, all through `hostvars`.
+  Found in step 1: with those values in role defaults, the entry failed and both servers' tunnel
+  configs would have changed (the `--check` comparison caught it before anything was applied).
 
 ### Where a new setup's settings live
 
 - **A. One inventory directory per setup** (`ansible/inventories/<name>/`: hosts, group/host vars,
-  vault), with the design in role defaults and no playbook-level `group_vars` at all. Runs select
+  vault), with the design shared (playbook `group_vars/all/` and role defaults, see step 1) and
+  no group-specific playbook `group_vars`. Runs select
   the setup with `-i`. The usual Ansible layout for one code base and several environments.
   Pros: several setups side by side (home, CI's throwaway one, a friend's); any setup can override
   any design value at any level; the owner's setup cannot be overwritten by the generator; CI can
   test the generator next to the real inventory.
-  Cons: a one-time move of files; the design is spread over role defaults instead of two readable
-  group files (each role's `defaults/main.yml` becomes the place to read it).
+  Cons: a one-time move of files; the design is in two kinds of place instead of two group
+  files.
 - **A'. As A, but the design stays in playbook-level `group_vars`** (the first draft). Rejected: an
   inventory could not override it (precedence above).
 - **B. The generator rewrites the repository's own files** (for a fork).
@@ -99,9 +107,14 @@ What an IP certificate cannot do:
 checked by the CI plan job: 0 changes on both servers):
 
 1. **Split design from person.**
-   - The design moves into **role defaults**: the inbounds, routing and camouflage of the entry
-     and the exit go to `roles/xui_config/defaults` (one set per `xui_role`), the admin user and
-     tunnel settings to their roles' defaults. Nothing stays in `ansible/group_vars/`.
+   - **Where the design lives.** Design that other hosts read goes to playbook-level
+     `ansible/group_vars/all/`: the chain (`chain.yml`: inbounds, routing and camouflage of the
+     entry and the exit, each host's place in the chain from its group) and the tunnel
+     (`wg_mgmt.yml`). Design that only its own role uses goes to that role's defaults (the admin
+     user, the SSH port, whether root may log in). Nothing stays in group-specific playbook files
+     (`xray_entry.yml`, `xray_exit.yml`), so every inventory group file and host file overrides
+     the design. The one rule for inventories: their own `group_vars/all` cannot override design
+     names, so it holds only values the design does not set (SSH keys, connection settings).
    - Everything else moves to `ansible/inventories/home/`: the hosts file, the 7 host_vars, the
      vault, the lab's settings, and small group files that say which hosts are the entry and the
      exit (`xui_role`) plus the owner's values from the appendix (SSH keys, panel ports, historic
@@ -158,7 +171,9 @@ Not in scope: other operating systems than Debian 13, more than one entry or exi
 - Easier: a stranger needs two fresh VPSes and one command; the owner can stand up a throwaway copy
   next to production; CI proves the generator, not just the owner's settings; the design files
   become readable on their own (no history mixed in).
-- Harder: the design is read in role defaults, not in two group files; two inventories can
+- Harder: the design is in two places (shared `group_vars/all/` for what hosts read from each
+  other, role defaults for the rest); an inventory's `group_vars/all` cannot override design
+  names (a check for that belongs in the lint workflow); two inventories can
   drift apart, so the CI `fresh` build is the guard; the owner's `host_vars` keep their history
   (ports, removal lists) on purpose, since changing them would touch production.
 - Watch: Ansible's precedence after the move (step 1's pull request must show 0 changes on both
@@ -171,8 +186,8 @@ Not in scope: other operating systems than Debian 13, more than one entry or exi
 
 Step 1 moves every value below **unchanged** into `inventories/home/`, so both servers see 0
 changes. Where the design needs a value for a new setup, the right-hand column says what the role
-default becomes (steps 2 to 4). Everything under "stays design" moves from `ansible/group_vars/`
-into role defaults.
+default becomes (steps 2 to 4). Everything under "stays design" stays shared: in
+`ansible/group_vars/all/` where other hosts read it, otherwise in role defaults.
 
 ### 1. Whole files that move to `inventories/home/`
 
@@ -231,7 +246,7 @@ The CI and backup scripts name the owner's addresses and repository: `lab-build.
 the repository guard in the workflows and `scripts/Stop-Ci.ps1`. The generator needs none of them;
 they read the inventory later if a second owner wants CI too.
 
-### Stays design (shared, for every setup; in role defaults)
+### Stays design (shared, for every setup)
 
 The chain's shape and its defaults: the entry in Russia with Reality on 8443 (TCP) and an XHTTP
 port, camouflaged as a popular Russian site; the exit with the relay inbound (camouflaged as its

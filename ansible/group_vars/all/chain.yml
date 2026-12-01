@@ -1,0 +1,87 @@
+---
+# The chain's design (ADRs 0011, 0013), the same for every setup. Here, not in the role's defaults,
+# because the entry server reads the exit's values through hostvars, which carries only inventory
+# and group_vars levels. Any inventory overrides it from a group file (xray_entry.yml,
+# xray_exit.yml, ...) or host_vars, but NOT from its own group_vars/all (that level is lower).
+# Keys, short IDs, XHTTP paths, the relay UUID, the WARP account and the panel path are generated
+# on the first build and kept afterwards; users (clients, per-user WireGuard inbounds) are not
+# described here.
+
+# The host's place in the chain, from its inventory group.
+xui_role: "{{ 'entry' if inventory_hostname in groups.get('xray_entry', [])
+              else 'exit' if inventory_hostname in groups.get('xray_exit', []) else '' }}"
+xui_inbounds: "{{ xui_entry_inbounds if xui_role == 'entry' else xui_exit_inbounds if xui_role == 'exit' else [] }}"
+xui_warp_inbounds: "{{ xui_exit_warp_inbounds if xui_role == 'exit' else [] }}"
+# 3x-ui's own default; a new setup gets a random one from the generator (ADR 0013 step 4).
+xui_panel_port: 2053
+# The address clients dial (links and configs of the test user); for the exit, the address the
+# entry server dials for the relay and for AdGuard DoH.
+xui_public_address: "{{ ansible_host }}"
+
+# ---------------------------------------------------------------------------------------------
+# Entry server. Inbounds this code manages, by tag. Anything else in the panel (the bot's
+# WireGuard users) is left alone. `names`: the Reality server names; the first one is what client
+# links use.
+xui_entry_inbounds:
+  - tag: inbound-8443
+    kind: vless-reality-tcp
+    port: 8443
+    target: "www.ya.ru:443"          # camouflage: a popular Russian site (ADR 0006)
+    names: [ya.ru, www.ya.ru]
+    fingerprint: chrome
+    sniffing: false
+  - tag: inbound-11139
+    kind: vless-reality-xhttp
+    port: 11139
+    target: "ya.ru:443"
+    names: [ya.ru]
+    fingerprint: randomized
+    sniffing: true
+    sniffing_dest: [http, tls, quic]
+  # Local SOCKS for the reachability agent's "user" path (ADR 0007): same routing as users.
+  - tag: "inbound-127.0.0.1:10808"
+    kind: socks-local
+    port: 10808
+# Routing (templates/xray-entry.json.j2):
+# - DNS: AdGuard on the exit server over DoH, through the relay, as ClientID xui_dns_client_id;
+#   after 1.5 s without an answer, xui_dns_fallback directly (ADR 0004, runbook 05).
+# - Relayed to the exit server: the hand-made list, then Russia's block list (ADR 0008).
+# - Everything else leaves directly from the entry.
+xui_relay_tag: relay                 # the outbound to the exit server
+xui_dns_client_id: entry
+xui_dns_fallback: 1.1.1.1
+# The hand-made relay list says what people use, so a setup keeps it in its vault; empty by
+# default (Russia's block list still relays).
+xui_relay_domains: []
+xui_relay_ips: ["geoip:facebook", "geoip:telegram"]
+xui_relay_blocklist: "ext:geosite_RU.dat:ru-blocked"   # file installed by the geodata role
+
+# ---------------------------------------------------------------------------------------------
+# Exit server.
+# Extra Reality names on the relay inbound (for old clients that use another name).
+xui_relay_extra_names: []
+# The relay inbound's one client: the entry server's relay outbound.
+xui_relay_client: relay
+xui_exit_inbounds:
+  # The relay hop from the entry server. Its camouflage is this server's own domain and decoy
+  # site (ADR 0006), so the name, the address and the certificate all belong together.
+  - tag: inbound-1111
+    kind: vless-reality-xhttp
+    port: 1111
+    target: "127.0.0.1:443"          # the decoy site on this server
+    names: "{{ xui_relay_extra_names + [decoy_domain] }}"   # the last one goes into the entry's outbound
+    fingerprint: chrome
+    sniffing: true
+    relay: true
+    relay_client: "{{ xui_relay_client }}"
+  - tag: inbound-8443
+    kind: vless-reality-tcp
+    port: 8443
+    target: "www.microsoft.com:443"
+    names: [microsoft.com, www.microsoft.com]
+    fingerprint: chrome
+    sniffing: true
+    sniffing_route_only: true
+# Routing (templates/xray-exit.json.j2): IPv4 traffic of these inbounds leaves through Cloudflare
+# WARP (sites that refuse the server's own address); everything else directly.
+xui_exit_warp_inbounds: [inbound-8443]

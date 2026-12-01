@@ -1,0 +1,7 @@
+---
+# The owner's exit server values that differ from the design (roles/xui_config/defaults): kept
+# from before the panels came under code (ADR 0011), so nothing in the panel changes.
+xui_panel_port: 6903
+xui_relay_client: rurelay
+# AdGuard (when built from its template) lets the entry server in by its ClientID.
+adguard_client_ids: [srv1-moscow]

@@ -12,7 +12,7 @@ themselves two minutes later.
    ss -tlnp
    ss -ulnp | grep -v xray
    ```
-2. Fill in `host_vars/<host>.yml`:
+2. Fill in `inventories/home/host_vars/<host>.yml`:
    - `firewall_public_tcp` / `firewall_public_udp`: Xray inbounds, WireGuard ports, DoH.
    - `firewall_mgmt_tcp`: 3x-ui panel, AdGuard web UI. These become reachable only over wg-mgmt.
    SSH and node exporter are added automatically.

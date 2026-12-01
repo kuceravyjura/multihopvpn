@@ -1,0 +1,8 @@
+---
+# The owner's entry server values that differ from the design (roles/xui_config/defaults): kept
+# from before the panels came under code (ADR 0011), so nothing in the panel changes.
+xui_panel_port: 6902
+xui_relay_tag: xhttptest-rurelay      # the outbound to the exit server (its historic name)
+xui_dns_client_id: srv1-moscow
+# The hand-made relay list says what people here use, so it lives in the vault.
+xui_relay_domains: "{{ vault_xray_relay_domains }}"

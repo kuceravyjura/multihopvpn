@@ -1,23 +1,15 @@
 ---
-# Shared settings. Secrets go in vault.yml next to this file (encrypted), never here.
+# The owner's settings for every host of this setup (ADR 0013). The design's defaults are in the
+# roles (roles/*/defaults/main.yml); secrets are in vault.yml next to this file (encrypted).
 
-# Ansible logs in as the admin user and uses sudo. Root SSH login is off (phase 3).
-# A brand-new host (only root exists): first run with -e ansible_user=root
+# Ansible logs in as the admin user and uses sudo. Root SSH login is off (the hardening role's
+# default). A brand-new host (only root exists): first run with -e ansible_user=root
 # -e ssh_permit_root_login=prohibit-password, then plain runs work.
-ansible_user: "{{ admin_user }}"
-ssh_permit_root_login: "no"
-
 admin_user: ops
+ansible_user: "{{ admin_user }}"
+
 # OpenSSH format (ssh-ed25519 AAAA...). Drop the comment part if it holds your email.
 admin_ssh_public_keys:
   - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJRGu1eDVcG4K+PcF6MzsHBYiH9sE93eICqRpu9vGVil"
   # The CI runner (ADR 0012, homelab-ci WSL distro); made inside it by scripts/ci-bootstrap.sh.
   - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBv/Lun8yJ5VD4ik39BzjyR1dDzHobtFCZWz+zGnodZe"
-
-ssh_port: 22
-
-# Management WireGuard
-wg_mgmt_interface: wg-mgmt
-wg_mgmt_port: 51900
-wg_mgmt_prefix: 24
-wg_mgmt_private_key: "{{ vault_wg_mgmt_private_keys[inventory_hostname] }}"

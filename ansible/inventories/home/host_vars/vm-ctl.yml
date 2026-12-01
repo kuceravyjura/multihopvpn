@@ -1,0 +1,13 @@
+---
+# Home control node (Ansible, Gitea, CI runner). Sits behind home NAT,
+# so it dials out to the servers and keeps the tunnels alive.
+
+wg_mgmt_ip: 10.99.0.1
+wg_mgmt_public_key: "qta66Tg5Vv+IZKGnkUqZFMr9VGe9i9zxbiqsOvJ/viA="
+wg_mgmt_behind_nat: true
+common_ip_forward: false
+
+# Recovery kit (runbook 08). Since 2026-11-25 rclone uses a personal Google client ID. With scope
+# drive.file a client sees only files it created itself, so the kit moved to a new folder then;
+# the old folder (homelab-recovery-kit, made with rclone's shared client) is no longer readable.
+kit_drive_folder: homelab-recovery-kit-2
