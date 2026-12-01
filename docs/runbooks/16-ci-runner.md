@@ -96,16 +96,15 @@ It holds root-equivalent access (the vault password and an SSH key `ops` accepts
 
 ## The lab build from CI (`lab-build.yml`)
 
-Runbook 15 from zero, with no manual steps after the reset: build as root, a second run as `ops`
+Runbook 15 from zero, with no manual steps after making the VMs: build as root, a second run as `ops`
 (only SSH hardening may change), then a real client (VLESS and WireGuard) through both VMs.
 Manual only; it touches the lab, never the servers.
 
-1. The VMs' `clean-install` checkpoints must let the runner's key in as root: when making them
-   (runbook 15 section 1), `ssh-copy-id` both your key and the runner's
-   (`wsl -d homelab-ci -u gha --cd ~ -- cat .ssh/id_ed25519.pub`) to the installer's user, since
-   `lab-vm-init.sh` copies that user's keys to root.
-2. Reset both VMs (administrator PowerShell, runbook 15 section 2), `Start-Ci.ps1`, then
-   `gh workflow run lab-build --ref main` (or the Actions tab).
+1. The runner's key must be in `admin_ssh_public_keys` (it is): the lab VMs get root's keys from
+   there through cloud-init.
+2. Fresh VMs (`New-LabFleet.ps1 -Fleet .\homelab-vms\lab-pair.psd1 -Recreate`, no administrator,
+   runbook 15 section 2), `Start-Ci.ps1`, then `gh workflow run lab-build --ref main` (or the
+   Actions tab). The runner itself cannot make VMs: it has no Windows access (ADR 0014).
 3. GitHub shows the build time, the second-run verdict and the client results; the full logs are in
    `~/ci-logs/lab-<run id>-*.log` on the runner.
 

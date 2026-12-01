@@ -221,7 +221,7 @@ The defaults are set for Russia. For another country, change these in your inven
    WSL ([runbook 01](docs/runbooks/01-first-ansible-run.md)).
 2. **Change in a branch, open a pull request.** The plan job shows what would change on each
    server; anything that touches a server is explained before it is approved.
-3. **Lab first** for anything that builds or upgrades: reset the lab VMs and run `lab-build`
+3. **Lab first** for anything that builds or upgrades: fresh lab VMs (one command, about a minute) and `lab-build`
    ([runbook 15](docs/runbooks/15-build-from-code.md)).
 4. **Merge, approve the deploy:** Server 2, health check, Server 1, health check.
 

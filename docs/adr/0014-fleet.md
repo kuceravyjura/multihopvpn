@@ -1,7 +1,8 @@
-# ADR 0014: a fleet: Remnawave with N entries and M exits, created by Terraform, proven in the lab
+# ADR 0014: a fleet: Remnawave with N entries and M exits, created from code, proven in the lab
 
 **Status:** proposed 2026-12-01. Stack chosen by the owner: **Remnawave for the fleet, 3x-ui stays
-on the existing pair** (hybrid). Step 1 is a spike that can still overturn it (see "Decision").
+on the existing pair** (hybrid). Step 2 is a spike that can still overturn it (see "Decision");
+step 1, the lab built from code, is needed either way and comes first (swapped 2026-12-01).
 
 ## Context
 
@@ -51,15 +52,26 @@ instead of one we would write.
 ### Creating the machines
 
 - **A. Terraform (or OpenTofu) for every platform, Ansible configures.** In the lab: the Hyper-V
-  provider (`taliesins/hyperv`) creates VMs from Debian 13's `genericcloud` image (converted once
-  to VHDX), with cloud-init settings on a small NoCloud ISO. In a cloud: the provider's own
-  Terraform provider, same module interface. A rebuild is `destroy` + `apply`.
-- **B. PowerShell for the lab, Terraform only for clouds.** Two ways to create a node; the lab
-  proves nothing about the cloud path.
+  provider (`taliesins/hyperv`) over WinRM. In a cloud: the provider's own Terraform provider,
+  same module interface. A rebuild is `destroy` + `apply`.
+- **B. PowerShell for the lab, Terraform for clouds,** both from the same node list and writing the
+  same inventory. Two ways to create a node, kept honest by one interface.
 - **C. Packer images + Terraform.** Faster boots; one more tool and an image pipeline. Cloud
   images with cloud-init already are a template.
 
-**Chosen: A.**
+**Chosen first: A. Changed to B on 2026-12-01**, after trying A on this PC:
+
+- The Hyper-V provider has had no release since v1.2.1 (February 2024).
+- It needs WinRM, a stored password and an account the CI distro can reach over the shared WSL
+  network.
+- Run as a non-administrator account (as intended), WinRM closed the provider's command shell,
+  and Hyper-V's cmdlets refused the account over WinRM even with "Hyper-V Administrators" active
+  in its token (WMI queries worked). Making it work meant administrator rights, which this design
+  ruled out.
+
+B needs none of that: the owner's own user joins "Hyper-V Administrators", the everyday WSL calls
+`powershell.exe` through Windows interop, and the CI distro cannot (interop off): no network
+port, no stored password, isolation from CI by construction.
 
 ### Management access
 
@@ -90,8 +102,31 @@ instead of one we would write.
 Production stays one entry and one exit on 3x-ui. Every step must show **0 changes on both
 servers** in the CI plan job, as in ADR 0013.
 
-1. **Spike: Remnawave in the lab (go / no-go).** A panel and three nodes (1 entry, 2 exits) by
-   hand from its docs, to answer before anything is automated:
+1. **The lab builds itself from a cloud image** (`homelab-vms/New-LabFleet.ps1`). First, because
+   it is needed whatever the spike decides.
+   - One-time on the PC (owner, admin): the owner's user joins "Hyper-V Administrators" (by SID;
+     this Windows is in Russian), then signs out and in. The home router's DHCP pool leaves
+     .2–.99 free for fixed lab addresses.
+   - The Debian 13 `genericcloud` image, SHA-512 checked against Debian's list, grown to 10 GiB and
+     converted once to VHDX (`H:\Hyper-V\Lab\base\`).
+   - Per VM, without elevation: a differencing disk on that base, a cloud-init seed ISO
+     (hostname, fixed address on a MAC derived from it, root's keys from the inventory), Secure
+     Boot with the Microsoft UEFI CA. The script refuses an address that already answers, and
+     removes only VMs it made itself.
+   - **Proven 2026-12-02** (one VM, 512 MB, no elevation): SSH answered 25 s after creation;
+     cloud-init done with no errors from the seed ISO; fixed address and route as given; Secure
+     Boot on; root by key only, password login off, no default user; disk grown to 10 GiB.
+     Removed again with `-Remove`.
+   - **The lab pair moved to it 2026-12-02:** `lab-pair.psd1`, `-Recreate` in 74 s for both;
+     `lab-build` passed on it for `home` (build 7 min 42 s, was 14 min 42 s on the ISO-installed
+     VMs) and `fresh` (6 min 56 s), second run only SSH hardening, client test passed.
+   - Next: a node list (the same one the cloud module will take) and the inventory written from it;
+     cloud-init also brings up the node's `wg-mgmt` peer (step 4).
+   - The existing 1 + 1 `lab-build` switches to it first. **Done when:** a from-zero build runs
+     with no manual step, and the checkpoints and ISO installs are retired. **Done 2026-12-02:**
+     the ISO-installed pair, its checkpoints and `lab-vm-init.sh` deleted.
+2. **Spike: Remnawave in the lab (go / no-go).** A panel and three nodes (1 entry, 2 exits) on
+   VMs from step 1, the panel set up from its docs, to answer before its roles are written:
    - **Can an entry node relay to exit nodes?** The entry's Xray needs relay outbounds to every
      exit behind a balancer with health checks; Remnawave nodes take custom Xray config profiles,
      so it looks possible but is not verified. If it cannot, the fleet would be independent
@@ -100,20 +135,6 @@ servers** in the CI plan job, as in ADR 0013.
      cheaper 512 MB entry possible?).
    - Can the node agent's API listen on the tunnel address only?
    - What the panel exposes for automation (API for nodes, hosts, users; Prometheus metrics).
-2. **Terraform builds the lab** (`terraform/lab-hyperv/`).
-   - One-time on the PC (owner, admin): a dedicated local account for Terraform, **not** an
-     administrator, member only of "Hyper-V Administrators" and "Remote Management Users", its
-     random password in the vault; WinRM listening only on the WSL adapter's address, the
-     firewall allowing only WSL's subnet (WSL uses NAT here: Windows is `172.31.240.1` from
-     inside, not `localhost`); the Debian 13 cloud image downloaded, checksum checked, converted.
-   - First check: whether every provider operation (copying disks, building the cloud-init ISO,
-     creating folders) works without administrator rights. If not, the account gets write access
-     to the lab folders only, never administrator.
-   - `terraform apply` creates the VMs with fixed LAN addresses and, through cloud-init, the
-     `ops` user and the node's `wg-mgmt` peer; it writes the inventory's hosts file. `destroy`
-     removes them, disks included.
-   - The existing 1 + 1 `lab-build` switches to it first. **Done when:** a from-zero build runs
-     with no manual step, and the checkpoints and ISO installs are retired.
 3. **Ansible roles for the fleet:** `remnawave_panel` (control node: panel, its database,
    subscription page behind nginx with a real certificate) and `remnawave_node` (pinned image
    digest, agent API on `wg-mgmt` only, firewall). Nodes and their Xray profiles are registered
@@ -130,9 +151,8 @@ servers** in the CI plan job, as in ADR 0013.
      throttled across the border), Ansible reaches it over public SSH, key or certificate only, and
      an alert fires on a stale tunnel handshake.
 5. **One command proves it: `fleet-build`** (`scripts/fleet-build.sh`, run from the owner's
-   everyday WSL, which holds the Terraform account; the CI runner never does, see
-   "Consequences"):
-   1. `terraform apply`: control node, 2 entries, 2 exits (about 6 GB of the PC's memory, only
+   everyday WSL, which can drive Hyper-V; the CI runner cannot, see "Consequences"):
+   1. `New-LabFleet.ps1`: control node, 2 entries, 2 exits (about 6 GB of the PC's memory, only
       during a run; the PC has 32 GB);
    2. Ansible, then a second run with 0 changes;
    3. **no public management port** on any node (an outside port scan from the runner);
@@ -140,7 +160,7 @@ servers** in the CI plan job, as in ADR 0013.
    5. **exit failure:** one exit powered off; clients still get through the other;
    6. **entry "blocked":** one entry destroyed and recreated with a new address; a client using
       only its subscription gets through;
-   7. `terraform destroy`.
+   7. `New-LabFleet.ps1 -Remove` for every node.
 6. **A cloud module, written and validated, never applied** (`terraform/cloud-<provider>/`):
    same inputs and outputs as the lab module, so Ansible and the tests do not change. The lint
    workflow runs `terraform validate` and a linter on it (no account, no cost). Applying it
@@ -153,16 +173,15 @@ servers** in the CI plan job, as in ADR 0013.
   entry is one command; users never handle configs after the first subscription link; the fleet
   tests show failover, not just a build.
 - **Harder:** two stacks to keep current (3x-ui on the pair, Remnawave on the fleet); Docker on
-  fleet nodes; Terraform and its state file (local, git-ignored); a Postgres database on the
+  fleet nodes; the lab script and, for clouds, Terraform with its state file (local, git-ignored); a Postgres database on the
   control node that needs backups and the restore drill like the panels do.
 - **Memory:** fleet nodes cost more than the 512 MB entry (1 GB by Remnawave's docs; the spike
   measures it). The control node needs 2–4 GB.
-- **New trust:** the Terraform account is in "Hyper-V Administrators", which is close to
-  administrator on the PC (it can attach any disk to a VM). It is kept away from CI: all WSL
-  distros share one network, so the CI distro could reach WinRM, and the only barrier is that the
-  account's password never enters the CI distro. The from-zero tests therefore start from the
-  owner's WSL, not from a pull request. It replaces today's administrator elevation for lab
-  resets with a narrower account. The SSH CA key is as sensitive as root on every node: vault
+- **New trust:** the owner's user joins "Hyper-V Administrators", which is close to administrator
+  on the PC (it can attach any disk to a VM); the owner is an administrator already, so this
+  only removes the elevation prompt for lab VMs. The CI distro cannot use it: Windows interop is
+  off there, and there is no WinRM port or stored password to reach. The from-zero tests
+  therefore start from the owner's WSL, not from a pull request. The SSH CA key is as sensitive as root on every node: vault
   only.
 - **Watch:** the balancer must not move a running session between exits (sites see a new
   address); the subscription page is public and must never list another person's entries; the
@@ -174,7 +193,7 @@ servers** in the CI plan job, as in ADR 0013.
 
 ## Settled with the owner (2026-12-01)
 
-1. **Terraform runs from the owner's WSL only**, with the dedicated account above; the CI runner
+1. **The lab is created from the owner's WSL only** (PowerShell through interop); the CI runner
    gets no Hyper-V access.
 2. **Lab addresses:** 192.168.0.80–99 for the fleet (the lab pair keeps .71–.72, the CI option
    .73); the router's DHCP pool must not cover them.
