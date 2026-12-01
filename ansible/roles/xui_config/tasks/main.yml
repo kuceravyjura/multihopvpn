@@ -37,7 +37,41 @@
     owner: root
     group: root
     mode: "0700"
-  check_mode: false     # --check needs it too; placing it changes nothing in the panel
+
+- name: Run it from there
+  ansible.builtin.set_fact:
+    xui_run: /usr/local/lib/homelab-xui_apply.py
+    xui_spec_file: /root/.homelab/xui-spec.json
+  when: not ansible_check_mode
+
+# A check must leave the server as it was (a pull request's plan runs unreviewed code), yet it runs
+# this branch's script to compare. So in check mode the script and the spec (which holds keys) go
+# to a private temporary folder, removed at the end of the role.
+- name: In check mode, a private folder for this run's script and spec
+  when: ansible_check_mode
+  block:
+    - name: Temporary folder (root only)
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: homelab-check-
+      register: _xui_tmp
+      check_mode: false
+      changed_when: false   # bookkeeping of the check, not a change to the server
+
+    - name: This run's script there
+      ansible.builtin.copy:
+        src: xui_apply.py
+        dest: "{{ _xui_tmp.path }}/xui_apply.py"
+        owner: root
+        group: root
+        mode: "0700"
+      check_mode: false
+      changed_when: false
+
+    - name: Run it from there
+      ansible.builtin.set_fact:
+        xui_run: "{{ _xui_tmp.path }}/xui_apply.py"
+        xui_spec_file: "{{ _xui_tmp.path }}/xui-spec.json"
 
 # --- exit server first ----------------------------------------------------------------------------
 - name: Exit server
@@ -45,16 +79,16 @@
   block:
     - name: WARP account (registered once, kept afterwards)
       ansible.builtin.command:
-        argv: [python3, /usr/local/lib/homelab-xui_apply.py, warp, --api, "{{ xui_api }}"]
+        argv: "{{ ['python3', xui_run, 'warp', '--api', xui_api] + (['--dry'] if ansible_check_mode else []) }}"
       environment: {XUI_TOKEN: "{{ xui_token }}"}
       register: _xui_warp
-      changed_when: "'registered' in _xui_warp.stderr"
+      changed_when: "'registered' in _xui_warp.stderr"   # also 'would register' in check mode
       check_mode: false
       no_log: true
 
     - name: What the panel has
       ansible.builtin.command:
-        argv: [python3, /usr/local/lib/homelab-xui_apply.py, facts, --api, "{{ xui_api }}"]
+        argv: [python3, "{{ xui_run }}", facts, --api, "{{ xui_api }}"]
       environment: {XUI_TOKEN: "{{ xui_token }}"}
       register: _xui_facts
       changed_when: false
@@ -72,7 +106,7 @@
     # A new WARP account carries traffic only after about a minute at Cloudflare (2026-11-30).
     - name: WARP carries traffic
       ansible.builtin.command:
-        argv: [python3, /usr/local/lib/homelab-xui_apply.py, test, warp, --api, "{{ xui_api }}"]
+        argv: [python3, "{{ xui_run }}", test, warp, --api, "{{ xui_api }}"]
       environment: {XUI_TOKEN: "{{ xui_token }}"}
       register: _xui_warp_test
       until: _xui_warp_test.rc == 0
@@ -95,6 +129,7 @@
       register: _xui_exit_panel
       no_log: true
 
+    # Read-only, with the script installed on the exit server (this run's copy is on this host).
     - name: The exit server's relay inbound, read on the exit server
       ansible.builtin.command:
         argv: [python3, /usr/local/lib/homelab-xui_apply.py, facts, --api, "{{ _p.base }}"]
@@ -109,7 +144,7 @@
 
     - name: What this panel has
       ansible.builtin.command:
-        argv: [python3, /usr/local/lib/homelab-xui_apply.py, facts, --api, "{{ xui_api }}"]
+        argv: [python3, "{{ xui_run }}", facts, --api, "{{ xui_api }}"]
       environment: {XUI_TOKEN: "{{ xui_token }}"}
       register: _xui_facts
       changed_when: false
@@ -181,3 +216,11 @@
     - name: Test user with configs and QR codes
       ansible.builtin.include_tasks: test_user.yml
       when: xui_test_user | default(false)
+
+- name: Remove the check's temporary folder
+  ansible.builtin.file:
+    path: "{{ _xui_tmp.path }}"
+    state: absent
+  check_mode: false
+  changed_when: false
+  when: ansible_check_mode and _xui_tmp.path is defined

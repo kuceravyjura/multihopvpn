@@ -5,17 +5,19 @@
 - name: Spec file
   ansible.builtin.copy:
     content: "{{ xui_spec | to_nice_json }}"
-    dest: /root/.homelab/xui-spec.json
+    dest: "{{ xui_spec_file }}"
     owner: root
     group: root
     mode: "0600"
-  check_mode: false     # --check compares against it; writing it changes nothing in the panel
+  check_mode: false     # in check mode xui_spec_file is in the check's temporary folder
+  register: _xui_spec_written
+  changed_when: _xui_spec_written.changed and not ansible_check_mode
   no_log: true
 
 - name: Bring the panel in line (check mode shows the differences only)
   ansible.builtin.command:
-    argv: [python3, /usr/local/lib/homelab-xui_apply.py, "{{ 'check' if ansible_check_mode else 'apply' }}",
-           /root/.homelab/xui-spec.json, --api, "{{ xui_api }}"]
+    argv: [python3, "{{ xui_run }}", "{{ 'check' if ansible_check_mode else 'apply' }}",
+           "{{ xui_spec_file }}", --api, "{{ xui_api }}"]
   environment: {XUI_TOKEN: "{{ xui_token }}"}
   register: _xui_apply
   check_mode: false

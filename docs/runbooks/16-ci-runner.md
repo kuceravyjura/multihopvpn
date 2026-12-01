@@ -10,6 +10,10 @@ option A; other options: `docs/ci-runner-options.md`). Off unless switched on. I
 | `deploy` | a merge to `main` that touches `ansible/`, or "Run workflow" | waits for your approval (environment `production`), then health check, Server 2, health check, Server 1, health check; stops at the first failure |
 
 All skip `firewall`, `hardening` and `wg_mgmt` (lock-out risk): those stay manual from the PC.
+**A plan (`--check`) leaves the servers as they were**, although it runs the pull request's own
+panel script to compare: in check mode that script and its spec go to a private temporary folder,
+removed at the end (since 2026-12-01; before, a check installed the branch's script). WARP is not
+registered and the lab's test user is not made in check mode.
 **This repository is public, and so are its Actions logs:** Ansible's output never goes to
 GitHub. Full logs stay on the runner (`/home/gha/ci-logs/`, 30 days); GitHub gets task names and
 counts (`scripts/ci-summary.py`). Health = every probe OK and no warning/critical alert firing,
