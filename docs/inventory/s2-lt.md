@@ -15,6 +15,7 @@ Snapshot: 2026-11-21, from the phase-0 backup.
 | CPU / RAM | 1 vCPU / 961 MB (566 MB used, 394 MB available) |
 | Swap | 511 MB, **189 MB in use**: memory pressure |
 | Disk | 9.8 GB, **86 % used** (1.4 GB free) |
+| Network | 1 Gbit/s port |
 | Virtualisation | KVM (qemu-guest-agent) |
 | Firewall | fail2ban (`inet f2b-table`) and Docker's tables; iptables INPUT policy accept; ufw inactive |
 
@@ -28,7 +29,7 @@ Snapshot: 2026-11-21, from the phase-0 backup.
 | `tor` | SOCKS on 127.0.0.1:9050 only |
 | `fail2ban` | running (SSH jail) · removed 2026-11-24 (runbook 14) |
 | `docker`, `containerd` | 5 containers, see below |
-| `ModemManager`, `multipathd`, `udisks2`, `upower` | desktop/storage helpers a VPS doesn't need |
+| `ModemManager`, `multipathd`, `udisks2`, `upower` | from Ubuntu's server image; not needed on a VPS |
 
 ## Docker containers
 
@@ -42,9 +43,9 @@ Snapshot: 2026-11-21, from the phase-0 backup.
 
 ## Cleanup 2026-11-21
 
-Removed: portainer, homer, mtproto-proxy, xray-server2, their images, `portainer_data`, two
-leftover networks (`homer_default`, `amnezia-dns-net`, a trace of an earlier Amnezia VPN install),
-and an unused 1.12 GB `jc21/nginx-proxy-manager` image. Journal capped at 100 MB, old kernels and
+Retired the tools of earlier setups that had served their purpose: portainer, homer,
+mtproto-proxy, xray-server2, their images, `portainer_data`, two networks (`homer_default`, and
+`amnezia-dns-net` from an Amnezia VPN trial), and a 1.12 GB `jc21/nginx-proxy-manager` image. Journal capped at 100 MB, old kernels and
 the apt cache purged, `multipathd` disabled.
 
 | | Before | After |
@@ -126,7 +127,7 @@ Outbounds: `direct`, `warp` (WireGuard to Cloudflare WARP), `blocked`. 4 routing
 3. Docker-published ports go through DNAT and the forward hook, so an input-chain firewall
    **does not cover them**. The firewall role handles them in a forward chain (`firewall_docker_mgmt_ports`). → Moot since Docker was removed (2026-11-30).
 4. Memory pressure (189 MB swapped) and disk at 86 %. Candidates: portainer, homer, the stopped
-   mtproto container and its image, the unused `xray-server2`, ModemManager/multipathd/udisks2/upower,
+   mtproto container and its image, `xray-server2` (a standalone Xray from an earlier setup), ModemManager/multipathd/udisks2/upower,
    Docker images and logs (`docker system df`). → **Done:** 59 % disk, 399 MB available.
 5. wg-easy uses an old unmaintained image; the server already runs 8 Xray WireGuard inbounds, so the
    migration is partly done. → **Done:** users moved without touching their devices (runbook 06).

@@ -32,6 +32,7 @@ and roadmap items A–F done; G (extras) not started.
 | E | Build from zero: panels from code, then one-command setup for a new owner | done (ADR 0011, 0013) |
 | F | CI deploys and a from-zero lab build in CI | done (ADR 0012) |
 | G | Extras: a page for users' own traffic, central logs (Loki), single sign-on, VMs from Packer or Terraform | not started |
+| H | A fleet: N entries and M exits on Remnawave, created by Terraform, failover tested in the lab | proposed ([ADR 0014](adr/0014-fleet.md)) |
 
 Options written up but not built: [mobile whitelist blocks](whitelist-bypass-options.md).
 

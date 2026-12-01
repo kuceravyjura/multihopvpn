@@ -67,7 +67,7 @@ per-client IP limit (no client has one). ~30 MB of RAM on a 1 GB server.
 `common_remove_packages: [fail2ban]`, `--tags common`. If an IP limit is ever set in the panel,
 3x-ui needs fail2ban again.
 
-## 4. Leftover acme.sh cron job
+## 4. Old acme.sh cron job
 
 Root's crontab still ran `/root/.acme.sh/acme.sh --cron` daily although acme.sh was removed on
 2026-11-22 (certbot does the certificates). Line removed by hand (`crontab -e`), nothing else.
