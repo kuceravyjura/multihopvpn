@@ -1,5 +1,8 @@
 # Plan: one-command setup for a new owner (roadmap E, ADR 0013)
 
+**Status: goal reached 2026-12-01.** Left for later: the step 2 clean-ups and Server 2's move to
+the `certs` role (below).
+
 **Goal:** two SSH addresses and an optional domain in; a working two-hop VPN plus the first
 user's QR code out, with nothing edited by hand, and CI proving it without the owner's vault.
 
@@ -15,10 +18,10 @@ servers** unless the step says otherwise (and then the change is explained and a
 | Step | What | Status |
 |---|---|---|
 | 1 | Split design from the owner's settings (`inventories/home/`) | **done** 2026-12-01 (PR #2, 0 changes) |
-| 2 | Certificates from code (role `certs`) | **code done**; Server 1 adoption in PR #3; built from zero in the batch test |
-| 3 | Personal parts optional; no owner host names in design code | **code done** (bot, dashboard, `access.yml` stay the owner's) |
-| 4 | The generator (`setup.yml` + one-line wrapper) | **code done**; files tested; first build in the batch test |
-| 5 | CI proves the generator (`lab-build` "fresh") | **code done**; first run in the batch test |
+| 2 | Certificates from code (role `certs`) | **done** (PR #3, #4, #6); Server 1 adopted its IP certificate |
+| 3 | Personal parts optional; no owner host names in design code | **done** (PR #4; bot, dashboard, `access.yml` stay the owner's) |
+| 4 | The generator (`setup.yml` + one-line wrapper) | **done** (PR #4, #5) |
+| 5 | CI proves the generator (`lab-build` "fresh") | **done**: batch test passed (below) |
 | 6 | README: "Set it up yourself" | **done** |
 
 ## Step 2: certificates from code

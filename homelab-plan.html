@@ -570,20 +570,11 @@ pre .c { color: var(--muted); }
       </ul>
     </div></li>
     <li class="phase"><div class="num">E</div><div class="phase-body">
-      <div class="phase-head"><h3>Zero-effort setup from scratch</h3><span class="pill p-warn">Started</span></div>
+      <div class="phase-head"><h3>Zero-effort setup from scratch</h3><span class="pill p-ok">Done</span></div>
       <ul>
         <li><b>Milestone 1 done 2026-11-30</b> (ADR 0011, runbook 15): two empty Debian 13 VMs become the working chain in one run (9 min): panels from code, keys generated on the server, relay wired up, WARP registered. Same day: AdGuard from a template (DoT, DoQ, DoH with ClientIDs; 20/20 settings as on Server 2), and a test user at the end (VLESS link + WireGuard config with QR codes) that a real client connects with. Production adopted the same day: both panels matched the code and the role is on for both servers (0 changes, no restart); 3x-ui upgrades now go through the lab (version guard).</li>
         <li><b>CI builds it 2026-12-01</b> (runbook 16): the <code>lab-build</code> workflow turns the two reset VMs into the working chain with no manual steps (15 min), checks that a second run changes nothing but SSH hardening, and passes a real client over VLESS and WireGuard through both hops.</li>
-        <li><b>One-command setup</b> (ADR 0013, plan <code>docs/plans/one-command-setup.md</code>): two SSH addresses and an optional domain in, a working chain plus the first user's QR code out; each step its own pull request with 0 changes on both servers.
-          <ol>
-            <li><b>Done 2026-12-01:</b> the design is split from the owner's settings (<code>inventories/home/</code>); deploy changed nothing.</li>
-            <li><b>In progress:</b> certificates from code (role <code>certs</code>, runbook 17): a public certificate per server for a domain or the IP address, readers restart at night after renewals. Works on the lab; next: the lab build from zero, then Server 1 adopts its IP certificate. Later: an exit without a domain, Server 2 from certbot to the role.</li>
-            <li>Personal parts optional (Telegram bot, ntfy, monitoring stack, kit, tunnel), and no owner server names in the design code.</li>
-            <li>The generator: <code>setup.yml</code> behind <code>scripts/new-homelab.sh</code>; vault, keys and random panel ports generated; safe to run again.</li>
-            <li>CI proves it: <code>lab-build</code> runs the generator without the owner's vault.</li>
-            <li>README: "Set it up yourself".</li>
-          </ol>
-        </li>
+        <li><b>One-command setup done 2026-12-01</b> (ADR 0013, PRs #2&ndash;#6, plan <code>docs/plans/one-command-setup.md</code>): <code>scripts/new-homelab.sh &lt;name&gt; --entry &lt;ip&gt; --exit &lt;ip&gt; [--domain &lt;d&gt;]</code> writes an inventory and an encrypted vault, builds both servers and prints the logins and the first user's QR code. Design and the owner's settings are separate (<code>inventories/home/</code>); certificates come from code (a domain or the IP address; Server 1 adopted its IP certificate); an exit works without a domain. Proof: <code>lab-build</code> <code>fresh</code> builds two empty VMs with the generator alone, none of the owner's data, and a real client passes over VLESS and WireGuard. The batch test also fixed three things: a panel rule that changed every run, a panel certificate lost during a build, and checks that wrote to the servers (a plan now leaves them untouched). Left for later: Server 2 from certbot to the role, small clean-ups.</li>
         <li>A button app later.</li>
       </ul>
       <div class="outcome"><b>Done when</b><span>CI turns two empty VMs into a working two-hop VPN with no manual steps.</span></div>

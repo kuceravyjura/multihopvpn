@@ -1,6 +1,8 @@
 # ADR 0013: one-command setup for a new owner
 
-**Status:** accepted 2026-12-01 (roadmap E, the part after milestone 1). Revised before
+**Status:** accepted 2026-12-01; **goal reached 2026-12-01** (PRs #2–#6): `lab-build` with setup
+`fresh` turns two empty VMs into a working chain with the generator alone, none of the owner's
+data, and a real client passes (roadmap E, the part after milestone 1). Revised before
 acceptance: the generator is a playbook, a private settings repository is a later option, and the
 design left the group-specific playbook files. Corrected during step 1 (same day): design that
 other hosts read lives in playbook-level `group_vars/all/`, not in role defaults (see "Where the
