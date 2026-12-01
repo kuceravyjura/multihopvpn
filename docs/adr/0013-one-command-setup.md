@@ -155,7 +155,10 @@ checked by the CI plan job: 0 changes on both servers):
 5. **CI proves it:** `lab-build` gets a `fresh` choice that runs the generator against the lab VMs
    into a throwaway inventory, with no access to the owner's vault, then the same client test.
    The lab VMs have private addresses, so no public CA can issue for them: there the role falls
-   back to self-signed (lab only, as today). Real issuance is proven once per mode on a spare VPS.
+   back to self-signed (lab only, as today). Real issuance needs no separate proof (decided
+   2026-12-01): Let's Encrypt for a domain and for an IP address already runs on the owner's two
+   servers with acme.sh; the role's IP mode runs on Server 1 (adopted), and its domain mode first
+   runs when Server 2 moves to the role.
 6. **README:** "Set it up yourself": requirements, the one command, what comes out, what to switch
    on later.
 
