@@ -95,7 +95,12 @@ Batch test (two builds from zero):
       entry panel changed on every run (the panel adds its own `xui-dns-allow` rule when the DNS
       server is an address); fixed (panel-made `xui-*` rules are not compared), then two runs on
       the built VMs: 0 changes. Real client over VLESS and WireGuard through both hops: passed.
-- [ ] `home` (the owner's lab settings, with certificates), after a reset.
+- [x] `home`, 2026-12-01 ([run 46674835196](https://github.com/kuceravyjura/multihopvpn/actions/runs/46674835196)):
+      the entry's panel lost its certificate setting during the build (written while the panel
+      ran and restarted twice within a second), so it served HTTP while its login said HTTPS.
+      Fixed: the setting is written with the panel stopped, checked, and checked again after the
+      panel login is made. Reproduced by clearing it on the built lab: repaired, then 0 changes;
+      real client over VLESS and WireGuard: passed.
 
 - [x] `lab-build` input `fresh`: the generator against the reset lab VMs into a throwaway
       inventory, without the owner's vault; certificates self-signed (private addresses); then

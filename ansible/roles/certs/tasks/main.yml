@@ -23,27 +23,7 @@
   ansible.builtin.include_tasks: selfsigned.yml
   when: certs_mode == 'selfsigned'
 
+# Now, not at the end: the panel role after this one talks to the panel over HTTPS.
 - name: The panel serves this certificate
+  ansible.builtin.include_tasks: panel.yml
   when: certs_for_panel
-  block:
-    - name: Panel's certificate settings
-      ansible.builtin.command: /usr/local/x-ui/x-ui setting -getCert
-      register: _certs_panel
-      changed_when: false
-      check_mode: false
-
-    - name: Point the panel at it
-      ansible.builtin.command:
-        argv: [/usr/local/x-ui/x-ui, cert, -webCert, "{{ certs_fullchain }}", -webCertKey, "{{ certs_key }}"]
-      when: >-
-        ('cert: ' ~ certs_fullchain) not in _certs_panel.stdout_lines
-        or ('key: ' ~ certs_key) not in _certs_panel.stdout_lines
-      register: _certs_panel_set
-      changed_when: true
-
-    # Now, not at the end: the panel role after this one talks to the panel over HTTPS.
-    - name: Restart the panel onto HTTPS
-      ansible.builtin.systemd_service:
-        name: x-ui
-        state: restarted
-      when: _certs_panel_set is changed
