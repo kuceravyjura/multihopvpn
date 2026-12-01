@@ -1,0 +1,94 @@
+---
+- name: Tools acme.sh needs (socat lets it listen on port 80 itself while issuing)
+  ansible.builtin.apt:
+    name: [curl, openssl, socat, cron]
+    state: present
+
+- name: Installed acme.sh version
+  ansible.builtin.shell: "grep -m1 '^VER=' {{ certs_acme_home }}/acme.sh 2>/dev/null | cut -d= -f2 || true"
+  register: _certs_acme_ver
+  changed_when: false
+  check_mode: false
+
+- name: Install or upgrade acme.sh {{ certs_acme_version }}
+  when: _certs_acme_ver.stdout | trim != certs_acme_version
+  block:
+    - name: Download the release
+      ansible.builtin.get_url:
+        url: "https://github.com/acmesh-official/acme.sh/archive/refs/tags/{{ certs_acme_version }}.tar.gz"
+        dest: "/root/acme.sh-{{ certs_acme_version }}.tar.gz"
+        checksum: "sha256:{{ certs_acme_sha256 }}"
+        mode: "0600"
+
+    - name: Unpack it
+      ansible.builtin.unarchive:
+        src: "/root/acme.sh-{{ certs_acme_version }}.tar.gz"
+        dest: /root
+        remote_src: true
+        owner: root
+        group: root
+
+    # Also adds acme.sh's daily cron entry (a random minute after midnight).
+    - name: Install
+      ansible.builtin.command:
+        argv: [./acme.sh, --install, --home, "{{ certs_acme_home }}"]
+        chdir: "/root/acme.sh-{{ certs_acme_version }}"
+      changed_when: true
+
+- name: Renewals run from cron
+  ansible.builtin.shell: "crontab -l 2>/dev/null | grep -q 'acme.sh --cron'"
+  register: _certs_cron
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Add acme.sh's cron entry
+  ansible.builtin.command:
+    argv: ["{{ certs_acme_home }}/acme.sh", --install-cronjob, --home, "{{ certs_acme_home }}"]
+  when: _certs_cron.rc != 0
+  changed_when: true
+
+- name: Issue the certificate (if there is none)
+  ansible.builtin.command:
+    argv: "{{ [certs_acme_home ~ '/acme.sh', '--issue', '--home', certs_acme_home, '--server', 'letsencrypt',
+               '-d', certs_name, '--keylength', 'ec-256', '--standalone']
+              + (['--certificate-profile', 'shortlived'] if certs_mode == 'ip' else [])
+              + (['--pre-hook', 'systemctl stop nginx', '--post-hook', 'systemctl start nginx'] if certs_stop_nginx else []) }}"
+    creates: "{{ certs_acme_home }}/{{ certs_name }}_ecc/fullchain.cer"
+  notify: [Restart certificate readers, Reload certificate readers]
+
+- name: Certificate folder
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ [certs_fullchain | dirname, certs_key | dirname] | unique }}"
+
+# acme.sh copies the certificate to certs_fullchain / certs_key after every renewal and then runs
+# the reload command. --install-cert rewrites that and runs the command, so only when it differs.
+- name: What acme.sh does after a renewal
+  ansible.builtin.slurp:
+    src: "{{ certs_acme_home }}/{{ certs_name }}_ecc/{{ certs_name }}.conf"
+  register: _certs_conf
+  failed_when: false
+  check_mode: false
+
+- name: Compare it with the wanted paths and command
+  vars:
+    _lines: "{{ (_certs_conf.content | default('') | b64decode).splitlines() }}"
+    _want:
+      - "Le_RealFullChainPath='{{ certs_fullchain }}'"
+      - "Le_RealKeyPath='{{ certs_key }}'"
+      - "Le_ReloadCmd='__ACME_BASE64__START_{{ '/usr/local/sbin/homelab-cert-reload' | b64encode }}__ACME_BASE64__END_'"
+  ansible.builtin.set_fact:
+    _certs_install_needed: "{{ _want | difference(_lines) | length > 0 }}"
+
+- name: Copy it into place and set the reload command
+  ansible.builtin.command:
+    argv: ["{{ certs_acme_home }}/acme.sh", --install-cert, --home, "{{ certs_acme_home }}", -d, "{{ certs_name }}", --ecc,
+           --fullchain-file, "{{ certs_fullchain }}", --key-file, "{{ certs_key }}",
+           --reloadcmd, /usr/local/sbin/homelab-cert-reload]
+  when: _certs_install_needed
+  changed_when: true

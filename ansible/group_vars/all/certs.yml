@@ -1,0 +1,8 @@
+---
+# Where each server's public certificate lives (ADR 0013 step 2, role certs). Here, not in the
+# role's defaults, because other hosts read it through hostvars (the lab's entry trusts the
+# exit's self-signed certificate). An inventory overrides it per group or host (Server 1 keeps the
+# paths the 3x-ui installer chose).
+certs_dir: /etc/homelab/tls
+certs_fullchain: "{{ certs_dir }}/fullchain.pem"
+certs_key: "{{ certs_dir }}/privkey.pem"

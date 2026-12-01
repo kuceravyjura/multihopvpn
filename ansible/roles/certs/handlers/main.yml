@@ -1,0 +1,14 @@
+---
+# A new certificate during a build: readers pick it up now (nobody is connected yet). Renewals
+# later go through /usr/local/sbin/homelab-cert-reload (the next night).
+- name: Restart certificate readers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ certs_restart_services }}"
+
+- name: Reload certificate readers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: reloaded
+  loop: "{{ certs_reload_services }}"

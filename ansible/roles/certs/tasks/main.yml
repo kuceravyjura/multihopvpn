@@ -1,0 +1,49 @@
+---
+- name: Mode is known
+  ansible.builtin.assert:
+    that:
+      - certs_mode in ['domain', 'ip', 'selfsigned']
+      - certs_name | length > 0
+    fail_msg: "certs_mode must be domain, ip or selfsigned (got '{{ certs_mode }}'), with a name to issue for."
+    quiet: true
+
+- name: Reload command for renewals (readers restart the next night)
+  ansible.builtin.template:
+    src: homelab-cert-reload.sh.j2
+    dest: /usr/local/sbin/homelab-cert-reload
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Certificate from Let's Encrypt (acme.sh)
+  ansible.builtin.include_tasks: acme.yml
+  when: certs_mode in ['domain', 'ip']
+
+- name: Self-signed certificate (lab)
+  ansible.builtin.include_tasks: selfsigned.yml
+  when: certs_mode == 'selfsigned'
+
+- name: The panel serves this certificate
+  when: certs_for_panel
+  block:
+    - name: Panel's certificate settings
+      ansible.builtin.command: /usr/local/x-ui/x-ui setting -getCert
+      register: _certs_panel
+      changed_when: false
+      check_mode: false
+
+    - name: Point the panel at it
+      ansible.builtin.command:
+        argv: [/usr/local/x-ui/x-ui, cert, -webCert, "{{ certs_fullchain }}", -webCertKey, "{{ certs_key }}"]
+      when: >-
+        ('cert: ' ~ certs_fullchain) not in _certs_panel.stdout_lines
+        or ('key: ' ~ certs_key) not in _certs_panel.stdout_lines
+      register: _certs_panel_set
+      changed_when: true
+
+    # Now, not at the end: the panel role after this one talks to the panel over HTTPS.
+    - name: Restart the panel onto HTTPS
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: restarted
+      when: _certs_panel_set is changed

@@ -1,0 +1,28 @@
+---
+# The lab only: its addresses are private, so no public authority issues for them. Same paths,
+# same readers as a real certificate; the lab's entry trusts this one explicitly (xui_config).
+- name: Certificate folder
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ [certs_fullchain | dirname, certs_key | dirname] | unique }}"
+
+- name: Self-signed pair (if missing)
+  ansible.builtin.command:
+    argv: [openssl, req, -x509, -newkey, ec, -pkeyopt, "ec_paramgen_curve:prime256v1", -nodes, -days, "825",
+           -subj, "/CN={{ certs_name }}",
+           -addext, "subjectAltName={{ 'IP' if certs_name is match('^[0-9.]+$') or ':' in certs_name else 'DNS' }}:{{ certs_name }}",
+           -keyout, "{{ certs_key }}", -out, "{{ certs_fullchain }}"]
+    creates: "{{ certs_fullchain }}"
+  notify: [Restart certificate readers, Reload certificate readers]
+
+- name: Key is root's only
+  ansible.builtin.file:
+    path: "{{ certs_key }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode

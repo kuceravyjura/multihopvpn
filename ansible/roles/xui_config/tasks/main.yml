@@ -138,7 +138,8 @@
       block:
         - name: Read it on the exit server
           ansible.builtin.slurp:
-            src: "/etc/letsencrypt/live/{{ hostvars[xui_exit_host].decoy_domain }}/fullchain.pem"
+            src: "{{ hostvars[xui_exit_host].certs_fullchain if hostvars[xui_exit_host].certs_enabled | default(false) | bool
+                     else '/etc/letsencrypt/live/' ~ hostvars[xui_exit_host].decoy_domain ~ '/fullchain.pem' }}"
           delegate_to: "{{ xui_exit_host }}"
           register: _xui_exit_cert
 
@@ -166,6 +167,7 @@
           ansible.builtin.uri:
             url: "{{ xui_api }}/panel/api/server/status"
             headers: {Authorization: "Bearer {{ xui_token }}"}
+            validate_certs: false   # loopback: the certificate names the public address or domain
           register: _xui_up
           until: _xui_up.status == 200
           retries: 20
