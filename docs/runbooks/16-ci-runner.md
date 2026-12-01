@@ -20,6 +20,7 @@ asked from Prometheus on Server 2 (`scripts/ci-health.py`).
 ```powershell
 .\scripts\Start-Ci.ps1    # CI on: distro up, kept up by a hidden "sleep infinity", runner online
 .\scripts\Stop-Ci.ps1     # CI off: runner signs off from GitHub, distro stops, memory back
+                          # refuses while a job runs or a run is queued/awaiting approval (-Force overrides)
 ```
 
 - While off: a pull request's `plan` waits (GitHub keeps it queued up to 24 h); a merge's `deploy`
@@ -73,6 +74,7 @@ asked from Prometheus on Server 2 (`scripts/ci-health.py`).
 | Symptom | Cause found here | Fix |
 |---|---|---|
 | Jobs stay "queued" | the distro is not running (`wsl -d homelab-ci -- true` does not keep it up) | `Start-Ci.ps1` |
+| A deploy stopped midway ("cancelled") | CI was switched off while it ran: 2026-12-01 a deploy queued behind `lab-build` was cut off on Server 2 (0 changes) | `Stop-Ci.ps1` now refuses while busy; check both servers' health, run `deploy` again |
 | "A session for this runner already exists" for a minute | the runner was killed, not stopped | wait; `Stop-Ci.ps1` signs off first |
 | Ansible tasks freeze for minutes | WSL behind the Windows WireGuard tunnel: uploads over ~300 KB stall with segmentation offload on | the `homelab-offload-off` unit (bootstrap); check `ethtool -k eth0` |
 | "Host key verification failed" | `known_hosts` lost its keys (a timed-out scan) | run the bootstrap again; it now stops if a key is missing |
