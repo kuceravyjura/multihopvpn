@@ -32,7 +32,7 @@ It runs the same script on the server and saves the archive to `backups\<date>\<
    mv backups/restore/s2-lt/opt/AdGuardHome/AdGuardHome.yaml backups/restore/s2-lt/
    ```
 
-2. Point the host at them (`xui_restore_db`, `adguard_restore_config`; see `host_vars/vm-staging.yml`).
+2. Point the host at them (`xui_restore_db`, `adguard_restore_config`; see `inventories/home/host_vars/vm-staging.yml`).
    They are used only when the host has no database/config yet.
 3. A brand-new host only has root. First run:
 

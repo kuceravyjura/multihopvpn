@@ -64,15 +64,15 @@ for h in s1-msk s2-lt vm-staging vm-ctl; do
 done
 ```
 
-- Public keys go into `host_vars/<host>.yml` (`wg_mgmt_public_key`).
+- Public keys go into `inventories/home/host_vars/<host>.yml` (`wg_mgmt_public_key`).
 - Private keys go into the vault (next step). Clear the terminal afterwards.
 
 ## 3. Create the vault
 
 ```bash
-cp vault.example.yml group_vars/all/vault.yml
-nano group_vars/all/vault.yml         # real IPs and private keys
-ansible-vault encrypt group_vars/all/vault.yml
+cp vault.example.yml inventories/home/group_vars/all/vault.yml
+nano inventories/home/group_vars/all/vault.yml         # real IPs and private keys
+ansible-vault encrypt inventories/home/group_vars/all/vault.yml
 ```
 
 As set up on 2026-11-22: the vault password is a random string in `~/.ansible/homelab-vault-pass`
@@ -81,12 +81,12 @@ As set up on 2026-11-22: the vault password is a random string in `~/.ansible/ho
 vault can't be opened. The vault was generated in `/dev/shm` and encrypted straight into the repo,
 so private keys never touched the disk unencrypted.
 
-Also put your OpenSSH **public** key in `group_vars/all/main.yml` (`admin_ssh_public_keys`).
+Also put your OpenSSH **public** key in `inventories/home/group_vars/all/main.yml` (`admin_ssh_public_keys`).
 
 ## 4. Staging first
 
 Create `vm-staging` in Hyper-V with the same OS as the servers and 512 MB RAM, put its address in
-`inventory/hosts.yml`, then:
+`inventories/home/hosts.yml`, then:
 
 ```bash
 ansible-playbook site.yml -l vm-staging --ask-vault-pass
@@ -106,8 +106,8 @@ Then the same for `s1-msk`.
 ## 6. Switch to the admin user
 
 1. In a **new** terminal: `ssh ops@<server>` and `sudo -v`. Both must work.
-2. In `group_vars/all/main.yml` set `ansible_user: "{{ admin_user }}"`.
-3. Set `ssh_permit_root_login: "no"` (in `group_vars/all/main.yml`) and run the `hardening` tag:
+2. In `inventories/home/group_vars/all/main.yml` set `ansible_user: "{{ admin_user }}"`.
+3. Set `ssh_permit_root_login: "no"` (in `inventories/home/group_vars/all/main.yml`) and run the `hardening` tag:
    `ansible-playbook site.yml -l s2-lt --tags hardening --ask-vault-pass`.
 
 ## 7. Turn on the firewall

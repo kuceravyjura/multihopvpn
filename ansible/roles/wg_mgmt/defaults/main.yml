@@ -1,6 +1,7 @@
 ---
-wg_mgmt_interface: wg-mgmt
-wg_mgmt_port: 51900
-wg_mgmt_prefix: 24
+# wg_mgmt_interface, wg_mgmt_port, wg_mgmt_prefix: group_vars/all/wg_mgmt.yml (other hosts and
+# roles read them).
+# Each host's private key, from the vault (public keys are in host_vars).
+wg_mgmt_private_key: "{{ vault_wg_mgmt_private_keys[inventory_hostname] }}"
 wg_mgmt_behind_nat: false
 wg_mgmt_keepalive: 25

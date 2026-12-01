@@ -6,7 +6,7 @@
       - admin_ssh_public_keys | select('match', '^TODO') | list | length == 0
       - ssh_permit_root_login in ['no', 'prohibit-password']
     fail_msg: >-
-      Fill admin_ssh_public_keys in group_vars/all/main.yml with a real OpenSSH public key,
+      Fill admin_ssh_public_keys in the inventory (inventories/<name>/group_vars/all/main.yml) with a real OpenSSH public key,
       and keep ssh_permit_root_login at 'prohibit-password' or 'no'.
     quiet: true
 

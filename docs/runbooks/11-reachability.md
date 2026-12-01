@@ -48,7 +48,7 @@ Grafana, "Websites" row: the current table and each site's history for Server 1'
 | Server 2, direct | every 10 min |
 
 The Moscow column in Grafana shows the last weekly round. To change the rhythm, set
-`reach_direct_interval` (seconds) in `host_vars/s1-msk.yml`.
+`reach_direct_interval` (seconds) in `inventories/home/host_vars/s1-msk.yml`.
 
 ## Change the watched list
 

@@ -11,7 +11,7 @@ changes nothing except closing root's SSH key login.
 | `vm-entry` | Server 1 (entry, group `xray_entry`) | 1 vCPU, 512 MB | 192.168.0.71 |
 | `vm-exit` | Server 2 (exit, group `xray_exit`) | 1 vCPU, 1 GB | 192.168.0.72 |
 
-Group `lab` (`group_vars/lab.yml`): no management tunnel (the LAN plays its part, and the real
+Group `lab` (`inventories/home/group_vars/lab.yml`): no management tunnel (the LAN plays its part, and the real
 servers' peer lists stay as they are), no dead-man switch, `xui_config_enabled: true`.
 
 ## 1. The VMs (once)

@@ -18,7 +18,7 @@ rules:
 
 ignore: |
   backups/
-  ansible/group_vars/all/vault.yml
+  ansible/inventories/*/group_vars/all/vault.yml
   ansible/.ansible/
   ansible/collections/
   .github/

@@ -26,8 +26,8 @@ adguard_upstreams:
   - https://dns.quad9.net/dns-query
 adguard_bootstrap: [9.9.9.10, 149.112.112.10, "2620:fe::10", "2620:fe::fe:10"]
 # Who may ask: loopback, private ranges (VPN users' addresses inside Xray), and ClientIDs such as
-# the entry server's DoH path (/dns-query/srv1-moscow, ADR 0004). Plus anything host-specific.
-adguard_client_ids: [srv1-moscow]
+# the entry server's DoH path (/dns-query/<xui_dns_client_id>, ADR 0004). Plus anything host-specific.
+adguard_client_ids: [entry]
 adguard_allowed_extra: []
 adguard_port_dot: 853
 adguard_port_doq: 3452

@@ -1,6 +1,8 @@
 ---
 firewall_enabled: false
 
+ssh_port: 22
+
 # Public SSH stays open until SSH over wg-mgmt is proven to work.
 firewall_ssh_public: true
 

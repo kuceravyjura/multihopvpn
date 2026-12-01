@@ -1,0 +1,8 @@
+---
+# The management tunnel's design (ADR 0001). Here, not in the wg_mgmt role's defaults: each host's
+# peer list reads the other hosts' endpoints (built with wg_mgmt_port) through hostvars, and many
+# roles bind to wg_mgmt_interface. An inventory overrides these from a group file or host_vars
+# (the lab: wg_mgmt_interface: eth0), not from its own group_vars/all.
+wg_mgmt_interface: wg-mgmt
+wg_mgmt_port: 51900
+wg_mgmt_prefix: 24

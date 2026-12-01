@@ -43,7 +43,7 @@ asked from Prometheus on Server 2 (`scripts/ci-health.py`).
    Installs git, Ansible (pipx), the repository and collections, `gha`'s SSH key (printed), the
    servers' host keys (stops if one is missing), the offload fix (below) and, once the vault
    password is there, the runner (`ansible/ci.yml`, role `gha_runner`, pinned release).
-3. The runner's public SSH key into `admin_ssh_public_keys` (`group_vars/all/main.yml`), then
+3. The runner's public SSH key into `admin_ssh_public_keys` (`inventories/home/group_vars/all/main.yml`), then
    `site.yml -l s2-lt,s1-msk --tags hardening` (`--check --diff` first). Only the public half is in git.
 4. The vault password, typed in the everyday distro's own shell (`wsl -d Ubuntu-24.04`), never in
    chat or PowerShell:
