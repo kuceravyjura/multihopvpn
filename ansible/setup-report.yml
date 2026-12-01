@@ -1,0 +1,46 @@
+---
+# What a new setup came out with (ADR 0013 step 4): panel and AdGuard logins, how to reach them,
+# and the first user. Printed on your own terminal; run by scripts/new-homelab.sh.
+#   ansible-playbook -i inventories/<name>/hosts.yml --vault-password-file <file> setup-report.yml
+
+- name: Setup report
+  hosts: edge
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Panel login
+      ansible.builtin.slurp:
+        src: /root/.homelab/xui-panel.json
+      register: _report_panel
+      no_log: true
+
+    - name: AdGuard login (exit)
+      ansible.builtin.slurp:
+        src: /root/.homelab/adguard.json
+      register: _report_adguard
+      when: adguard_enabled | default(false) | bool
+      failed_when: false
+      no_log: true
+
+    - name: Report
+      vars:
+        _p: "{{ _report_panel.content | b64decode | from_json }}"
+        _a: "{{ (_report_adguard.content | default('e30=') | b64decode | from_json) }}"
+        _local: "{{ 9000 + (groups['edge'].index(inventory_hostname)) * 10 }}"
+      ansible.builtin.debug:
+        msg: >-
+          {{
+            ['Panel (' ~ xui_role ~ '): ssh -L ' ~ _local ~ ':127.0.0.1:' ~ _p.port ~ ' ' ~ admin_user ~ '@' ~ ansible_host
+             ~ '  then  https://127.0.0.1:' ~ _local ~ _p.path ~ '  (the certificate names the server, so the browser warns once)',
+             '  login: ' ~ _p.username ~ ' / ' ~ (_p.password | default('(not stored)', true)),
+             '  stored on the server: /root/.homelab/xui-panel.json']
+            + (['AdGuard: ssh -L ' ~ (_local | int + 1) ~ ':127.0.0.1:3000 ' ~ admin_user ~ '@' ~ ansible_host
+                ~ '  then  http://127.0.0.1:' ~ (_local | int + 1) ~ '/',
+                '  login: ' ~ _a.username | default('?') ~ ' / ' ~ _a.password | default('?'),
+                '  DNS-over-HTTPS: https://' ~ (decoy_domain | default('', true) or xui_public_address) ~ ':3452/dns-query'
+                ~ ('  DNS-over-TLS: ' ~ decoy_domain if decoy_domain | default('') else '')]
+               if _a.username is defined else [])
+            + (['First user (VLESS link, WireGuard config, QR codes): backups/' ~ xui_test_user_dir | default('lab')
+                ~ '/' ~ inventory_hostname ~ '/  (vless.txt/png, wg.conf/png)']
+               if xui_test_user | default(false) | bool else [])
+          }}

@@ -1,0 +1,8 @@
+---
+# Setup "{{ setup_name }}": the owner's values for every host (ADR 0013). The design's defaults
+# are in ansible/group_vars/all/ and the roles; don't repeat design names here (Ansible ignores
+# them at this level; scripts/check-inventory-all.py says which).
+admin_user: ops
+ansible_user: "{{ '{{' }} admin_user {{ '}}' }}"
+admin_ssh_public_keys:
+  - "{{ setup_key }}"

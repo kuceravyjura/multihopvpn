@@ -1,0 +1,155 @@
+---
+# A new setup (ADR 0013 step 4): writes inventories/<name>/ and its vault from two addresses and an
+# optional domain. Run through scripts/new-homelab.sh, which then builds both servers and prints
+# what came out. Safe to run again: it fills in what is missing and never overwrites a file.
+#
+#   ansible-playbook -i localhost, setup.yml -e setup_name=<name> -e setup_entry=<ip> -e setup_exit=<ip>
+#       [-e setup_domain=<domain>] [-e setup_key_file=<public key>] [-e setup_selfsigned=true]
+
+- name: New setup
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    setup_domain: ""
+    setup_key_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/id_ed25519.pub"
+    setup_selfsigned: false           # the lab: private addresses get no public certificate
+    setup_probe: true                 # false: skip the server checks (tests of the files only)
+    setup_dir: "{{ playbook_dir }}/inventories/{{ setup_name }}"
+    setup_vault_pass: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ansible/{{ setup_name }}-vault-pass"
+    _ipv4: '^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$'
+  tasks:
+    - name: The inputs make sense
+      ansible.builtin.assert:
+        that:
+          - setup_name is defined and setup_name is match('^[a-z][a-z0-9-]{1,30}$')
+          - setup_name != 'home'
+          - setup_entry is defined and setup_entry is match(_ipv4)
+          - setup_exit is defined and setup_exit is match(_ipv4)
+          - setup_entry != setup_exit
+          - setup_domain == '' or setup_domain is match('^([a-z0-9-]+\.)+[a-z]{2,}$')
+        fail_msg: >-
+          Need setup_name (lowercase letters, digits, dashes; not 'home'), setup_entry and setup_exit
+          (two different IPv4 addresses), and optionally setup_domain (e.g. example.org).
+        quiet: true
+
+    - name: Your public SSH key for the servers' admin user; only the key, never its comment (it may hold an email address)
+      ansible.builtin.set_fact:
+        setup_key: "{{ (lookup('ansible.builtin.file', setup_key_file) | trim).split(' ')[:2] | join(' ') }}"
+
+    - name: The key looks like an OpenSSH public key
+      ansible.builtin.assert:
+        that: setup_key is match('^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+$')
+        fail_msg: "{{ setup_key_file }} is not an OpenSSH public key (pass -e setup_key_file=...)"
+        quiet: true
+
+    # Root on a fresh VPS, with the key the provider installed. Read-only.
+    - name: Both servers let root in with a key, and run Debian 13
+      ansible.builtin.command:
+        argv: [ssh, -n, -o, BatchMode=yes, -o, ConnectTimeout=15, "root@{{ item }}",
+               ". /etc/os-release; echo \"$ID $VERSION_ID\"; free -m | awk '/^Mem:/ {print $2}'"]
+      loop: ["{{ setup_entry }}", "{{ setup_exit }}"]
+      register: _setup_probe
+      changed_when: false
+      when: setup_probe | bool
+
+    - name: Debian 13 on both
+      ansible.builtin.assert:
+        that: item.stdout_lines[0] == 'debian 13'
+        fail_msg: "{{ item.item }} runs '{{ item.stdout_lines[0] }}'; this code is tested on Debian 13 only."
+        quiet: true
+      loop: "{{ _setup_probe.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: setup_probe | bool
+
+    - name: Memory of each server
+      ansible.builtin.set_fact:
+        setup_entry_mb: "{{ _setup_probe.results[0].stdout_lines[1] if setup_probe | bool else 512 }}"
+        setup_exit_mb: "{{ _setup_probe.results[1].stdout_lines[1] if setup_probe | bool else 1024 }}"
+
+    - name: The domain's names point at the servers
+      when: setup_domain | length > 0 and setup_probe | bool
+      block:
+        - name: Look them up
+          ansible.builtin.command:
+            argv: [getent, ahostsv4, "{{ item.name }}"]
+          loop:
+            - {name: "entry.{{ setup_domain }}", ip: "{{ setup_entry }}"}
+            - {name: "exit.{{ setup_domain }}", ip: "{{ setup_exit }}"}
+          register: _setup_dns
+          changed_when: false
+          failed_when: false
+
+        - name: Each name has its server's address
+          ansible.builtin.assert:
+            that: item.item.ip in (item.stdout_lines | map('split') | map('first') | list)
+            fail_msg: >-
+              {{ item.item.name }} does not resolve to {{ item.item.ip }}. Create an A record for it
+              first (certificates are issued for the name).
+            quiet: true
+          loop: "{{ _setup_dns.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+
+    - name: Folders
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ setup_dir }}/group_vars/all"
+        - "{{ setup_dir }}/host_vars"
+
+    - name: Inventory (only files that are missing)
+      ansible.builtin.template:
+        src: "setup/{{ item.src }}"
+        dest: "{{ setup_dir }}/{{ item.dest }}"
+        force: false
+        mode: "0644"
+      loop:
+        - {src: hosts.yml.j2, dest: hosts.yml}
+        - {src: all.yml.j2, dest: group_vars/all/main.yml}
+        - {src: edge.yml.j2, dest: group_vars/edge.yml}
+        - {src: entry.yml.j2, dest: "host_vars/{{ setup_name }}-entry.yml"}
+        - {src: exit.yml.j2, dest: "host_vars/{{ setup_name }}-exit.yml"}
+
+    - name: Vault password folder
+      ansible.builtin.file:
+        path: "{{ setup_vault_pass | dirname }}"
+        state: directory
+        mode: "0700"
+
+    - name: Vault password (made once; keep it with your other secrets)
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=40) }}\n"
+        dest: "{{ setup_vault_pass }}"
+        force: false
+        mode: "0600"
+      no_log: true
+
+    - name: Vault (only if missing)
+      ansible.builtin.copy:
+        content: |
+          ---
+          # Setup "{{ setup_name }}": secrets (encrypted). Optional parts and their secrets:
+          # vault.example.yml. Edit with: ansible-vault edit --vault-password-file {{ setup_vault_pass }} <this file>
+          vault_xray_relay_domains: []
+        dest: "{{ setup_dir }}/group_vars/all/vault.yml"
+        force: false
+        mode: "0600"
+      register: _setup_vault
+
+    - name: Encrypt it
+      ansible.builtin.command:
+        argv: [ansible-vault, encrypt, --vault-password-file, "{{ setup_vault_pass }}", "{{ setup_dir }}/group_vars/all/vault.yml"]
+      when: _setup_vault is changed
+      changed_when: true
+
+    - name: Next
+      ansible.builtin.debug:
+        msg:
+          - "Inventory: {{ setup_dir }}"
+          - "Vault password: {{ setup_vault_pass }} (back it up; it opens this setup's vault)"
+          - "Build: ansible-playbook -i {{ setup_dir }}/hosts.yml --vault-password-file {{ setup_vault_pass }} site.yml
+             -e ansible_user=root -e ssh_permit_root_login=prohibit-password  (then again without the -e's)"

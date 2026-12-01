@@ -62,14 +62,19 @@ xui_relay_blocklist: "ext:geosite_RU.dat:ru-blocked"   # file installed by the g
 xui_relay_extra_names: []
 # The relay inbound's one client: the entry server's relay outbound.
 xui_relay_client: relay
+# The relay's camouflage on an exit without a domain (see inbound-1111).
+xui_relay_public_target: www.microsoft.com
 xui_exit_inbounds:
   # The relay hop from the entry server. Its camouflage is this server's own domain and decoy
   # site (ADR 0006), so the name, the address and the certificate all belong together.
   - tag: inbound-1111
     kind: vless-reality-xhttp
     port: 1111
-    target: "127.0.0.1:443"          # the decoy site on this server
-    names: "{{ xui_relay_extra_names + [decoy_domain] }}"   # the last one goes into the entry's outbound
+    # Own decoy site where the exit has a domain (self-steal, ADR 0006); without one, Reality needs
+    # a host name, so a public site stands in (weaker: name and address do not belong together).
+    target: "{{ '127.0.0.1:443' if decoy_domain | default('') | length > 0 else xui_relay_public_target ~ ':443' }}"
+    # The last name goes into the entry's outbound.
+    names: "{{ xui_relay_extra_names + [decoy_domain | default('', true) or xui_relay_public_target] }}"
     fingerprint: chrome
     sniffing: true
     relay: true

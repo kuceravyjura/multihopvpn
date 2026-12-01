@@ -39,7 +39,7 @@
 - name: Copies at home
   ansible.builtin.fetch:
     src: "/root/.homelab/test-user/{{ item }}"
-    dest: "{{ playbook_dir }}/../backups/lab/{{ inventory_hostname }}/"
+    dest: "{{ playbook_dir }}/../backups/{{ xui_test_user_dir | default('lab') }}/{{ inventory_hostname }}/"
     flat: true
   loop: [vless.txt, vless.png, wg.conf, wg.png]
 
@@ -47,7 +47,7 @@
   ansible.builtin.debug:
     msg:
       - "VLESS on {{ xui_public_address }}:{{ _r.vless_port }}, WireGuard on UDP {{ _r.wg_port }}"
-      - "Configs and QR codes: backups/lab/{{ inventory_hostname }}/ (vless.txt/png, wg.conf/png)"
+      - "Configs and QR codes: backups/{{ xui_test_user_dir | default('lab') }}/{{ inventory_hostname }}/ (vless.txt/png, wg.conf/png)"
       - "Made this run: {{ _r.made | join(', ') or 'nothing (kept from before)' }}"
   vars:
     _r: "{{ _xui_test_user.stdout | from_json }}"

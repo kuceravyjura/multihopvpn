@@ -15,9 +15,14 @@
     group: root
     mode: "0755"
 
+# The rules name the chain's servers by inventory name (written for s1-msk / s2-lt); copied with
+# this setup's names instead. Not a template: the rules carry Prometheus's own {{ $labels }}.
 - name: Alert rules
   ansible.builtin.copy:
-    src: homelab-rules.yml
+    content: >-
+      {{ lookup('ansible.builtin.file', 'homelab-rules.yml', rstrip=False)
+         | replace('host="s1-msk"', 'host="' ~ monitoring_entry_host ~ '"')
+         | replace('host="s2-lt"', 'host="' ~ monitoring_exit_host ~ '"') }}
     dest: /etc/prometheus/rules/homelab.yml
     owner: root
     group: root

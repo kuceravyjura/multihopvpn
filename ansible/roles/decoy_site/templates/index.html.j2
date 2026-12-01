@@ -46,7 +46,11 @@
     <p>We are a small team and we answer every enquiry ourselves. Visits by appointment only.</p>
   </section>
   <section id="contact" class="contact">
+{% if decoy_domain %}
     Write to <b>office@{{ decoy_domain }}</b> and we will reply within one working day.
+{% else %}
+    Write to us through the form at the office and we will reply within one working day.
+{% endif %}
   </section>
 </main>
 <footer>&copy; {{ now().year }} {{ decoy_theme.name }}. All rights reserved.</footer>

@@ -15,7 +15,7 @@
       tags: [hardening]
     - role: wg_mgmt
       tags: [wg_mgmt]
-      when: inventory_hostname in groups['wg_mgmt']   # the lab VMs use the LAN instead
+      when: inventory_hostname in groups.get('wg_mgmt', [])   # the lab VMs use the LAN instead
     - role: firewall
       tags: [firewall]
     - role: node_exporter

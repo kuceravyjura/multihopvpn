@@ -3,6 +3,11 @@
 **Goal:** two SSH addresses and an optional domain in; a working two-hop VPN plus the first
 user's QR code out, with nothing edited by hand, and CI proving it without the owner's vault.
 
+**Testing:** builds from zero need the lab VMs reset by hand (admin, ~10 minutes each), so they
+run in one batch at the end: `fresh` (the generator, no domain, none of the owner's data) and
+`home` (the owner's lab settings). Until then each step is checked without a reset: `--check` on
+both servers and a real run on the already-built lab.
+
 **Rule for every step:** its own pull request; the CI plan job must show **0 changes on both
 servers** unless the step says otherwise (and then the change is explained and approved first);
 `lab-build` stays green.
@@ -10,11 +15,11 @@ servers** unless the step says otherwise (and then the change is explained and a
 | Step | What | Status |
 |---|---|---|
 | 1 | Split design from the owner's settings (`inventories/home/`) | **done** 2026-12-01 (PR #2, 0 changes) |
-| 2 | Certificates from code (role `certs`) | **in progress**: role works on the lab |
-| 3 | Personal parts optional; no owner host names in design code | to do |
-| 4 | The generator (`setup.yml` + one-line wrapper) | to do |
-| 5 | CI proves the generator (`lab-build` "fresh") | to do |
-| 6 | README: "Set it up yourself" | to do |
+| 2 | Certificates from code (role `certs`) | **code done**; Server 1 adoption in PR #3; built from zero in the batch test |
+| 3 | Personal parts optional; no owner host names in design code | **code done** (bot, dashboard, `access.yml` stay the owner's) |
+| 4 | The generator (`setup.yml` + one-line wrapper) | **code done**; files tested; first build in the batch test |
+| 5 | CI proves the generator (`lab-build` "fresh") | **code done**; first run in the batch test |
+| 6 | README: "Set it up yourself" | **done** |
 
 ## Step 2: certificates from code
 
@@ -33,11 +38,12 @@ Remaining:
 - [ ] `lab-build` from zero on the branch (VMs reset first).
 - [ ] Server 1 adopts its IP certificate (merge + approved deploy): new reload script, acme.sh's
       after-renewal command points at it; one x-ui restart at 04:30 the next night. Not reissued.
-- [ ] Port 80 open wherever the role issues (new setups: the generator writes it; Server 1 has it).
-- [ ] An exit without a domain: decoy site and AdGuard on the IP certificate (AdGuard's
-      `server_name` empty), the relay's Reality camouflage on a public site instead of its own
-      decoy (a host name is required there). Android's Private DNS needs a domain (documented
-      limit).
+- [x] Port 80 open wherever the role issues from a public CA (firewall adds it; Server 1 had it).
+- [x] An exit without a domain: decoy site and AdGuard on the IP certificate (AdGuard's
+      `server_name` empty), the entry dials and asks DNS of the exit by address, the relay's
+      Reality camouflage on a public site (`xui_relay_public_target`; a host name is required
+      there). Android's Private DNS needs a domain (documented limit). Code done; first built in
+      the batch test (generator, no domain).
 - [ ] Clean-ups, each only after asking: Server 1's never-issued old acme.sh entry for a former
       domain; Server 2's leftover acme.sh folders (no entries since 2026-11-22).
 - [ ] Later, its own change: Server 2 from certbot to the role (the domain mode's first real run;
@@ -47,49 +53,51 @@ Remaining:
 
 Each off unless its setting exists, so a new setup builds without them:
 - [x] Relay list: empty by default (Russia's block list still relays). Done in step 1.
-- [ ] Telegram bot (users, `/check`, alerts): off without token + chat id; users then come from
-      the panel, alerts show in Grafana only.
-- [ ] ntfy watcher: off without a topic.
-- [ ] Monitoring stack on the exit (Prometheus, Alertmanager, blackbox): optional, needs the
-      1 GB exit; node exporter stays.
-- [ ] Recovery kit, CI runner: the owner's tooling, off by default.
+- [x] Already optional before this plan: every extra role has its own switch, off by default
+      (`monitoring_enabled`, `watcher_enabled`, `reach_enabled`, `reach_bot_enabled`,
+      `blackbox_enabled`, `xui_exporter_enabled`, `geodata_enabled`, `adguard_enabled`,
+      `decoy_enabled`). The generator decides which to turn on. Recovery kit and CI runner run
+      only on the owner's PC (`home` play, `ci.yml`).
 - [ ] Management tunnel: public SSH with a key only is the default; the tunnel is a documented
       later step (ADR 0001 / 0003 stage B).
-- [ ] Design code that names the owner's servers (`s1-msk`, `s2-lt`) refers to "the host in
-      group `xray_entry` / `xray_exit`" instead: alert rules (become a template), Grafana's
-      dashboard and Prometheus address, the reachability bot, the plan/deploy workflows'
-      host lists, `access.yml`. The owner's names stay, so metrics keep their labels.
-- [ ] Lint check: an inventory's `group_vars/all` sets no design name (that level cannot override
-      the design).
-- [ ] `vault.example.yml` lists every secret the code reads, marked required or optional.
+- [x] Alert rules and Grafana's Prometheus address name "the first host of `xray_entry` /
+      `xray_exit`" (identical for the owner: 0 changes).
+- [ ] Still written for the owner's two servers (optional parts a new setup leaves off): the
+      Telegram bot's panels and columns (`reach_bot`), Grafana's dashboard, `access.yml`, the
+      plan/deploy workflows' host lists. Made generic when a second setup wants them.
+- [x] Lint check `scripts/check-inventory-all.py`: an inventory's `group_vars/all` sets no design
+      name (that level cannot override the design).
+- [x] `vault.example.yml` lists every secret the code reads, marked required or optional.
 
 ## Step 4: the generator
 
 `scripts/new-homelab.sh <name> --entry <ip> --exit <ip> [--domain <domain>]` runs the playbook
 `setup.yml` on the owner's machine:
-- [ ] Checks: root login with a key on both, Debian 13 on both; with `--domain`, that
+- [x] Checks: root login with a key on both, Debian 13 on both; with `--domain`, that
       `entry.<domain>` and `exit.<domain>` resolve to the given addresses.
-- [ ] Writes `inventories/<name>/` from templates: hosts (groups `xray_entry`, `xray_exit`),
+- [x] Writes `inventories/<name>/` from templates: hosts (groups `xray_entry`, `xray_exit`),
       the two host_vars (firewall ports incl. 80, certificate mode), the owner's public key,
       random panel ports.
-- [ ] Generates the vault password (`~/.ansible/<name>-vault-pass`, 0600) and an encrypted vault
+- [x] Generates the vault password (`~/.ansible/<name>-vault-pass`, 0600) and an encrypted vault
       with what the chosen parts need; asks for nothing it can generate.
-- [ ] Runs `site.yml` as root, then as `ops` (closes root's login).
-- [ ] Prints panel links and logins (from `/root/.homelab/`), the first user's VLESS link and
+- [x] Runs `site.yml` as root, then as `ops` (closes root's login).
+- [x] Prints panel links and logins (from `/root/.homelab/`), the first user's VLESS link and
       WireGuard QR code, and where they are stored.
-- [ ] Safe to run again: fills in what is missing, never overwrites an inventory or a secret.
-- [ ] `inventories/*/` ignored by git except `home/` and `example/`; `inventories/example/`
-      shows the layout.
+- [x] Safe to run again: fills in what is missing, never overwrites an inventory or a secret.
+- [x] `inventories/*/` ignored by git except `home/` (a generated setup is local until the
+      owner decides otherwise).
 
 ## Step 5: CI proves it
 
-- [ ] `lab-build` input `fresh`: the generator against the reset lab VMs into a throwaway
+Batch test still to run (two builds from zero): `lab-build` with setup `fresh`, then `home`.
+
+- [x] `lab-build` input `fresh`: the generator against the reset lab VMs into a throwaway
       inventory, without the owner's vault; certificates self-signed (private addresses); then
       the second run and the real client test as today.
 
 ## Step 6: README
 
-- [ ] "Set it up yourself": requirements (two Debian 13 VPS, 512 MB / 1 GB, a Linux or WSL
+- [x] "Set it up yourself": requirements (two Debian 13 VPS, 512 MB / 1 GB, a Linux or WSL
       machine with Ansible), the one command, what comes out, what to switch on later (domain,
       bot, monitoring, tunnel).
 

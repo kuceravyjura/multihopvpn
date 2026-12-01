@@ -1,0 +1,14 @@
+---
+# Setup "{{ setup_name }}": the entry server (users connect here).
+xui_panel_port: {{ range(30000, 60000) | random }}
+firewall_public_tcp: [8443, 11139]            # VLESS + Reality (TCP, XHTTP)
+firewall_mgmt_tcp: ["{{ '{{' }} xui_panel_port {{ '}}' }}"]
+{% if setup_domain %}
+certs_domain: entry.{{ setup_domain }}
+{% endif %}
+geodata_enabled: true                        # Russia's block list for the relay (ADR 0008)
+xui_test_user: true                          # the first user, with configs and QR codes
+{% if setup_entry_mb | int < 1000 %}
+zram_enabled: true                           # {{ setup_entry_mb }} MB of memory
+zram_size_mb: 256
+{% endif %}
