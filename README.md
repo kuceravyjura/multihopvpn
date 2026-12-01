@@ -55,7 +55,7 @@ and metrics are never exposed to the internet.
 
 | Path | Contents |
 |---|---|
-| `ansible/` | Inventory, variables (secrets in an encrypted vault), `site.yml`, `access.yml` |
+| `ansible/` | `site.yml`, the generator `setup.yml`, the shared design (`group_vars/all/`); each setup's inventory and encrypted vault in `inventories/<name>/` (this repository's: `home`) |
 | `ansible/roles/` | **Base:** `common`, `hardening`, `wg_mgmt`, `firewall` · **Services:** `xui`, `adguard`, `dns_identity`, `decoy_site` · **Backups:** `backup`, `recovery_kit` · **Monitoring:** `node_exporter`, `blackbox_exporter`, `monitoring`, `watcher`, `grafana`, `reach`, `reach_bot`, `xui_exporter` · **Relay list:** `geodata` |
 | `scripts/` | Backup pull (`Backup-Vps.ps1`), recovery-kit task, home launcher (`Open-Homelab.ps1`), one-off migration helpers |
 | `homelab-vms/` | Hyper-V VM creation (`New-LabVm.ps1`) |
@@ -63,9 +63,49 @@ and metrics are never exposed to the internet.
 | `docs/runbooks/` | Step-by-step procedures, from first Ansible run to recovering from zero |
 | `docs/postmortems/` | Incident write-ups |
 | `docs/tests/` | Test logs: what was checked, and how |
-| `.github/workflows/` | Lint pipeline (yamllint, ansible-lint, vault check) |
+| `.github/workflows/` | Lint, plan (pull requests), deploy (after approval), lab build (manual) |
 
-## Getting started
+## Set it up yourself
+
+Two fresh VPS and one command (ADR 0013; [plan](docs/plans/one-command-setup.md)).
+
+**You need:**
+- **Two servers** running Debian 13 that let root in with your SSH key, as most providers set
+  them up. The entry server, where users connect, needs 512 MB; this design puts it in Russia. The
+  exit server, where traffic leaves, needs 1 GB.
+- **One machine to run it from:** Linux or WSL, with `ansible-core` (`pip install ansible-core`) and `ssh`.
+- **A domain (optional).** Point `entry.<domain>` and `exit.<domain>` at the two servers first.
+  Without one, certificates are issued for the addresses. Everything still works, except Android's
+  system "Private DNS", which needs a name.
+
+**Run:**
+```bash
+scripts/new-homelab.sh mysetup --entry <entry address> --exit <exit address> [--domain <domain>]
+```
+
+**What it does:**
+1. Asks you to confirm the servers' host keys.
+2. Writes `ansible/inventories/mysetup/` and an encrypted vault (password in
+   `~/.ansible/mysetup-vault-pass`; back it up).
+3. Builds both servers: first as root, then as `ops`, which closes root's login.
+
+**What you get at the end:**
+- the panel and AdGuard logins, and how to reach them (an SSH tunnel: management ports never face
+  the internet);
+- the first user's VLESS link and WireGuard config with QR codes, in `backups/mysetup/`.
+
+Running it again is safe: it keeps what it made and continues the build. Later changes go through
+the same playbook: `ansible-playbook -i inventories/mysetup/hosts.yml --vault-password-file ... site.yml`.
+
+**Off by default, switched on in the inventory when wanted:**
+- the Telegram bot (users, `/check`) and alerts;
+- the monitoring stack on the exit;
+- the reachability checks;
+- the management tunnel.
+
+`vault.example.yml` lists the secrets each one needs.
+
+## Getting started (this repository's own servers)
 
 1. **Back up first.** Follow [docs/runbooks/00-inventory-and-backup.md](docs/runbooks/00-inventory-and-backup.md).
 2. **Set up Ansible in WSL.** Follow [docs/runbooks/01-first-ansible-run.md](docs/runbooks/01-first-ansible-run.md).

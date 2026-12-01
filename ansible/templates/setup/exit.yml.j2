@@ -1,0 +1,25 @@
+---
+# Setup "{{ setup_name }}": the exit server (traffic leaves here; AdGuard and the decoy site).
+xui_panel_port: {{ range(30000, 60000) | random }}
+firewall_public_tcp:
+  - 443     # decoy site (and the relay's camouflage where there is a domain)
+  - 853     # AdGuard DNS-over-TLS
+  - 1111    # the relay from the entry server
+  - 3452    # DNS-over-HTTPS (nginx -> AdGuard)
+  - 8443    # VLESS + Reality (TCP), leaves through Cloudflare WARP
+firewall_public_udp:
+  - 3452    # AdGuard DNS-over-QUIC
+firewall_mgmt_tcp: ["{{ '{{' }} xui_panel_port {{ '}}' }}", 3000]   # panel, AdGuard's web UI
+adguard_enabled: true
+adguard_from_template: true
+adguard_doh_via_nginx: true
+decoy_enabled: true
+decoy_doh_port: 3452
+{% if setup_domain %}
+decoy_domain: exit.{{ setup_domain }}
+certs_domain: exit.{{ setup_domain }}
+{% endif %}
+{% if setup_exit_mb | int < 1000 %}
+zram_enabled: true                           # {{ setup_exit_mb }} MB of memory
+zram_size_mb: 256
+{% endif %}

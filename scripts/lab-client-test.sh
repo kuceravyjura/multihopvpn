@@ -13,10 +13,11 @@ o="-n -o BatchMode=yes -o ConnectTimeout=10"
 
 relay_bytes() {   # down bytes of the exit's relay inbound, from its panel API (token read on the VM)
   ssh $o ops@$EXIT 'sudo python3 - <<PY
-import json, urllib.request
+import json, ssl, urllib.request
 p = json.load(open("/root/.homelab/xui-panel.json"))
+c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE   # loopback
 r = urllib.request.Request(p["base"] + "/panel/api/inbounds/list", headers={"Authorization": "Bearer " + p["token"]})
-print(sum(i["down"] for i in json.load(urllib.request.urlopen(r))["obj"] if i["port"] == 1111))
+print(sum(i["down"] for i in json.load(urllib.request.urlopen(r, context=c))["obj"] if i["port"] == 1111))
 PY'
 }
 

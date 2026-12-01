@@ -1,0 +1,27 @@
+---
+# Setup "{{ setup_name }}": what both servers share.
+
+# The panels' structure from code (ADR 0011).
+xui_config_enabled: true
+
+# Certificates (ADR 0013, runbook 17): {{ 'self-signed (lab: private addresses)' if setup_selfsigned
+  else ('a domain name per server' if setup_domain else 'Let\'s Encrypt for each server\'s IP address (6 days, renewed every few days)') }}.
+certs_enabled: true
+{% if setup_selfsigned %}
+certs_mode: selfsigned
+{% endif %}
+
+# Access: public SSH with a key only. There is no management tunnel (ADR 0001) in a new setup,
+# so management ports (panel, AdGuard's UI, metrics) listen for loopback only: reach them through
+# SSH, e.g.  ssh -L 8443:127.0.0.1:<panel port> ops@<server>
+firewall_enabled: true
+firewall_ssh_public: true
+firewall_deadman_minutes: 0        # the switch is disarmed over the tunnel, which this setup has not
+wg_mgmt_ip: 127.0.0.1
+wg_mgmt_interface: lo
+
+# WireGuard users made later (bot or panel) get a port from this range.
+firewall_user_udp_range: "20000-29999"
+
+# Where the first user's configs and QR codes land on this machine: backups/<this>/<server>/.
+xui_test_user_dir: {{ setup_name }}

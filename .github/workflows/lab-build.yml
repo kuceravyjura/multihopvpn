@@ -2,11 +2,20 @@
 # Build both servers from code on the empty lab VMs (runbook 15, ADR 0011): the strongest check
 # that the code alone gives a working two-hop VPN. Manual only. BEFORE running: reset vm-entry and
 # vm-exit to their "clean-install" checkpoints (admin PowerShell, runbook 15 section 2).
+#   setup=home:  this repository's own lab settings (inventories/home, group lab)
+#   setup=fresh: the generator (ADR 0013, scripts/new-homelab.sh) makes a throwaway setup from
+#                the two addresses alone: no domain, none of the owner's settings or vault
 # Lab only (never the servers); logs stay on the runner, GitHub gets the summary.
 name: lab-build
 
 on:
   workflow_dispatch:
+    inputs:
+      setup:
+        description: "home = the owner's lab settings; fresh = the generator, none of the owner's data"
+        type: choice
+        options: [home, fresh]
+        default: home
 
 permissions:
   contents: read
@@ -49,22 +58,44 @@ jobs:
             echo "$ip answers"
           done
 
+      - name: Which setup
+        run: |
+          if [ "${{ inputs.setup }}" = fresh ]; then
+            {
+              echo "INV_ARGS=-i inventories/ci-fresh/hosts.yml --vault-password-file $HOME/.ansible/ci-fresh-vault-pass"
+              echo "LIMIT=edge"; echo "H_EXIT=ci-fresh-exit"; echo "H_ENTRY=ci-fresh-entry"
+              echo "USER_DIR=backups/ci-fresh/ci-fresh-entry"
+            } >> "$GITHUB_ENV"
+            rm -f ~/.ansible/ci-fresh-vault-pass   # a new setup every time
+          else
+            { echo "INV_ARGS="; echo "LIMIT=lab"; echo "H_EXIT=vm-exit"; echo "H_ENTRY=vm-entry"
+              echo "USER_DIR=backups/lab/vm-entry"; } >> "$GITHUB_ENV"
+          fi
+          echo "Setup: **${{ inputs.setup }}**" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build from zero (as root, like a new VPS)
         working-directory: ansible
         run: |
           mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
           log=~/ci-logs/lab-${{ github.run_id }}-build.log
           start=$(date +%s)
-          ansible-playbook site.yml -l lab -e ansible_user=root -e ssh_permit_root_login=prohibit-password > "$log" 2>&1 || true
+          if [ "${{ inputs.setup }}" = fresh ]; then
+            # The generator builds twice itself (as root, then as ops) and prints the report.
+            bash ../scripts/new-homelab.sh ci-fresh --entry 192.168.0.71 --exit 192.168.0.72               --selfsigned --yes --key ~/.ssh/id_ed25519.pub > "$log" 2>&1 || true
+          else
+            ansible-playbook site.yml -l lab -e ansible_user=root -e ssh_permit_root_login=prohibit-password > "$log" 2>&1 || true
+          fi
           echo "Build took $(( ($(date +%s) - start) / 60 )) min $(( ($(date +%s) - start) % 60 )) s" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 ../scripts/ci-summary.py "Lab build from zero" "vm-exit=$log" "vm-entry=$log" >> "$GITHUB_STEP_SUMMARY"
+          python3 ../scripts/ci-summary.py "Lab build from zero" "$H_EXIT=$log" "$H_ENTRY=$log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Second run (as ops) may only close root's login
         working-directory: ansible
         run: |
           log=~/ci-logs/lab-${{ github.run_id }}-rerun.log
-          ansible-playbook site.yml -l lab > "$log" 2>&1 || true
-          python3 ../scripts/ci-summary.py "Lab second run" "vm-exit=$log" "vm-entry=$log" >> "$GITHUB_STEP_SUMMARY" || exit 1
+          # shellcheck disable=SC2086
+          # fresh: only that setup's vault, never the owner's
+          ${{ inputs.setup == 'fresh' && 'env -u ANSIBLE_VAULT_PASSWORD_FILE' || '' }} ansible-playbook $INV_ARGS site.yml -l "$LIMIT" > "$log" 2>&1 || true
+          python3 ../scripts/ci-summary.py "Lab second run" "$H_EXIT=$log" "$H_ENTRY=$log" >> "$GITHUB_STEP_SUMMARY" || exit 1
           other=$(grep -B1 -E '^changed:' "$log" | grep -E '^(TASK|RUNNING HANDLER) \[' | grep -v 'hardening :' || true)
           if [ -n "$other" ]; then echo "The second run changed more than SSH hardening:"; echo "$other" | sed 's/ \*.*//'; exit 1; fi
           echo "Second run: only SSH hardening changed (expected)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -73,6 +104,6 @@ jobs:
         run: |
           {
             echo "### Client test"
-            bash scripts/lab-client-test.sh backups/lab/vm-entry | sed 's/^/    /'
+            bash scripts/lab-client-test.sh "$USER_DIR" | sed 's/^/    /'
           } | tee -a "$GITHUB_STEP_SUMMARY"
           grep -q "client test: PASSED" "$GITHUB_STEP_SUMMARY"

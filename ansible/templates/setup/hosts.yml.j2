@@ -1,0 +1,16 @@
+---
+# Setup "{{ setup_name }}", made by setup.yml (ADR 0013) on {{ now(utc=true).strftime('%Y-%m-%d') }}. Yours to edit:
+# setup.yml never overwrites a file that exists.
+all:
+  children:
+    # Every server of this setup; site.yml's edge play runs on these.
+    edge:
+      children:
+        xray_entry:
+          hosts:
+            {{ setup_name }}-entry:
+              ansible_host: {{ setup_entry }}
+        xray_exit:
+          hosts:
+            {{ setup_name }}-exit:
+              ansible_host: {{ setup_exit }}

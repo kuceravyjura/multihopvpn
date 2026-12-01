@@ -17,9 +17,9 @@ servers** unless the step says otherwise (and then the change is explained and a
 | 1 | Split design from the owner's settings (`inventories/home/`) | **done** 2026-12-01 (PR #2, 0 changes) |
 | 2 | Certificates from code (role `certs`) | **code done**; Server 1 adoption in PR #3; built from zero in the batch test |
 | 3 | Personal parts optional; no owner host names in design code | **code done** (bot, dashboard, `access.yml` stay the owner's) |
-| 4 | The generator (`setup.yml` + one-line wrapper) | to do |
-| 5 | CI proves the generator (`lab-build` "fresh") | to do |
-| 6 | README: "Set it up yourself" | to do |
+| 4 | The generator (`setup.yml` + one-line wrapper) | **code done**; files tested; first build in the batch test |
+| 5 | CI proves the generator (`lab-build` "fresh") | **code done**; first run in the batch test |
+| 6 | README: "Set it up yourself" | **done** |
 
 ## Step 2: certificates from code
 
@@ -73,29 +73,31 @@ Each off unless its setting exists, so a new setup builds without them:
 
 `scripts/new-homelab.sh <name> --entry <ip> --exit <ip> [--domain <domain>]` runs the playbook
 `setup.yml` on the owner's machine:
-- [ ] Checks: root login with a key on both, Debian 13 on both; with `--domain`, that
+- [x] Checks: root login with a key on both, Debian 13 on both; with `--domain`, that
       `entry.<domain>` and `exit.<domain>` resolve to the given addresses.
-- [ ] Writes `inventories/<name>/` from templates: hosts (groups `xray_entry`, `xray_exit`),
+- [x] Writes `inventories/<name>/` from templates: hosts (groups `xray_entry`, `xray_exit`),
       the two host_vars (firewall ports incl. 80, certificate mode), the owner's public key,
       random panel ports.
-- [ ] Generates the vault password (`~/.ansible/<name>-vault-pass`, 0600) and an encrypted vault
+- [x] Generates the vault password (`~/.ansible/<name>-vault-pass`, 0600) and an encrypted vault
       with what the chosen parts need; asks for nothing it can generate.
-- [ ] Runs `site.yml` as root, then as `ops` (closes root's login).
-- [ ] Prints panel links and logins (from `/root/.homelab/`), the first user's VLESS link and
+- [x] Runs `site.yml` as root, then as `ops` (closes root's login).
+- [x] Prints panel links and logins (from `/root/.homelab/`), the first user's VLESS link and
       WireGuard QR code, and where they are stored.
-- [ ] Safe to run again: fills in what is missing, never overwrites an inventory or a secret.
-- [ ] `inventories/*/` ignored by git except `home/` and `example/`; `inventories/example/`
-      shows the layout.
+- [x] Safe to run again: fills in what is missing, never overwrites an inventory or a secret.
+- [x] `inventories/*/` ignored by git except `home/` (a generated setup is local until the
+      owner decides otherwise).
 
 ## Step 5: CI proves it
 
-- [ ] `lab-build` input `fresh`: the generator against the reset lab VMs into a throwaway
+Batch test still to run (two builds from zero): `lab-build` with setup `fresh`, then `home`.
+
+- [x] `lab-build` input `fresh`: the generator against the reset lab VMs into a throwaway
       inventory, without the owner's vault; certificates self-signed (private addresses); then
       the second run and the real client test as today.
 
 ## Step 6: README
 
-- [ ] "Set it up yourself": requirements (two Debian 13 VPS, 512 MB / 1 GB, a Linux or WSL
+- [x] "Set it up yourself": requirements (two Debian 13 VPS, 512 MB / 1 GB, a Linux or WSL
       machine with Ansible), the one command, what comes out, what to switch on later (domain,
       bot, monitoring, tunnel).
 
