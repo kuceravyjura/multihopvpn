@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" width="920" height="620" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title id="t">How user traffic and DNS flow through the two servers</title>
-<desc id="d">Users connect to Server 1 in Moscow. Russian traffic leaves Server 1 directly. Traffic for blocked services goes over a relay to Server 2 in Lithuania and exits there. DNS queries go through the same relay to AdGuard Home on Server 2, which asks encrypted upstream resolvers; if Server 2 is unreachable, Server 1 falls back to 1.1.1.1 after 1.5 seconds.</desc>
+<desc id="d">Users connect to the entry server in their own country. Local traffic leaves the entry server directly. Traffic for services blocked in that country goes over a relay to the exit server abroad and leaves there. DNS queries go through the same relay to AdGuard Home on the exit server, which asks encrypted upstream resolvers; if the exit server is unreachable, the entry server falls back to 1.1.1.1 after 1.5 seconds.</desc>
 <style>
   .bg { fill: #ffffff; stroke: #d0d7de; }
   .box { fill: #f6f8fa; stroke: #d0d7de; }
@@ -54,15 +54,15 @@
 
 <!-- destinations -->
 <rect class="box" x="50" y="30" width="200" height="56" rx="10"/>
-<text class="t" x="150" y="54" text-anchor="middle">Foreign internet</text>
-<text class="s" x="150" y="73" text-anchor="middle">blocked services, worldwide</text>
+<text class="t" x="150" y="54" text-anchor="middle">Global internet</text>
+<text class="s" x="150" y="73" text-anchor="middle">services blocked at home</text>
 
 <rect class="box" x="380" y="30" width="220" height="56" rx="10"/>
 <text class="t" x="490" y="54" text-anchor="middle">Quad9 · Control D</text>
 <text class="s" x="490" y="73" text-anchor="middle">encrypted upstream DNS</text>
 
 <rect class="box" x="690" y="180" width="200" height="56" rx="10"/>
-<text class="t" x="790" y="204" text-anchor="middle">Russian internet</text>
+<text class="t" x="790" y="204" text-anchor="middle">Local internet</text>
 <text class="s" x="790" y="223" text-anchor="middle">fast, local, no extra hop</text>
 
 <rect class="box" x="690" y="420" width="200" height="56" rx="10"/>
@@ -71,7 +71,7 @@
 
 <!-- Server 2 -->
 <rect class="box" x="40" y="140" width="290" height="160" rx="14"/>
-<text class="t" x="60" y="166">Server 2 · Lithuania</text>
+<text class="t" x="60" y="166">Exit server · abroad</text>
 <text class="s" x="60" y="184">exit node, 1 GB RAM</text>
 <rect class="inner" x="56" y="200" width="122" height="84" rx="8"/>
 <text class="r" x="117" y="230" text-anchor="middle" font-weight="600">Xray exit</text>
@@ -84,7 +84,7 @@
 
 <!-- Server 1 -->
 <rect class="box" x="330" y="330" width="290" height="140" rx="14"/>
-<text class="t" x="350" y="356">Server 1 · Moscow</text>
+<text class="t" x="350" y="356">Entry server · your country</text>
 <text class="s" x="350" y="374">entry node, Xray split routing</text>
 <circle class="fof" cx="356" cy="397" r="4"/><text class="r" x="368" y="401">block lists → relay (nightly)</text>
 <rect class="dnf" x="352" y="415" width="8" height="8" rx="1.5"/><text class="r" x="368" y="423">DNS :53 → AdGuard via relay</text>
@@ -98,13 +98,13 @@
 <!-- edge labels -->
 <text class="s" x="190" y="432">relay hop</text>
 <text class="s" x="190" y="449">VLESS xhttp + Reality</text>
-<text class="s" x="650" y="314">direct from Moscow</text>
-<text class="s" x="640" y="398">only if Server 2 is down</text>
+<text class="s" x="650" y="314">direct from the entry</text>
+<text class="s" x="640" y="398">only if the exit is down</text>
 
 <!-- legend -->
 <g transform="translate(625 520)">
-  <circle class="ruf" cx="6" cy="6" r="5"/><text class="s" x="20" y="10">Russian traffic</text>
-  <circle class="fof" cx="6" cy="26" r="5"/><text class="s" x="20" y="30">foreign traffic, via relay</text>
+  <circle class="ruf" cx="6" cy="6" r="5"/><text class="s" x="20" y="10">local traffic</text>
+  <circle class="fof" cx="6" cy="26" r="5"/><text class="s" x="20" y="30">blocked traffic, via relay</text>
   <rect class="dnf" x="1" y="41" width="10" height="10" rx="2"/><text class="s" x="20" y="50">DNS query (answer returns)</text>
   <line class="fall dn" x1="0" y1="66" x2="12" y2="66"/><text class="s" x="20" y="70">DNS fallback</text>
 </g>

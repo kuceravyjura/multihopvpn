@@ -26,6 +26,9 @@
 
         [Service]
         Type=oneshot
+        {% if geodata_url | length > 0 %}
+        Environment=GEODATA_URL={{ geodata_url }}
+        {% endif %}
         ExecStart=/usr/local/sbin/homelab-geodata
         TimeoutStartSec=15min
     - name: homelab-geodata.timer
