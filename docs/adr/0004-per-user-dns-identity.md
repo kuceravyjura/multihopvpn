@@ -41,7 +41,7 @@ else: `10.53.0.0/24`, one address per device.
   small `freedom` outbound with `redirect: 10.53.0.N:53` and `dialerProxy` = the relay.
 - **Server 2:** `ip route add local 10.53.0.0/24 dev lo` makes the whole range local. Xray
   delivers 10.53.0.N:53 locally, and the kernel uses 10.53.0.N as the source, so AdGuard sees
-  the client as 10.53.0.N. An AdGuard client "Yarik" holds that person's addresses.
+  the client as 10.53.0.N. An AdGuard client named after the person holds that person's addresses.
 - Xray 26's `direct` outbound refuses private addresses (`finalRules: block geoip:private`), so
   Server 2 gets its own outbound `adguard-local` that allows exactly 10.53.0.0/24 port 53 and
   still blocks every other private address. Its rule sits above the WARP and private-IP rules.

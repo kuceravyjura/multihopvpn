@@ -1,7 +1,7 @@
 # ADR 0012: CI deploys from a self-hosted runner in a separate WSL distro
 
-**Status:** accepted 2026-11-30 (option A); in use since 2026-12-01 (runbook 16). The lab build from
-CI is not done yet.
+**Status:** accepted 2026-11-30 (option A); in use since 2026-12-01 (runbook 16), including
+the from-zero lab build.
 
 ## Context
 
@@ -30,9 +30,9 @@ all Windows drives), or Server 1 / Server 2 themselves (one breach would become 
 **A: a separate WSL distro `homelab-ci`**, off unless switched on (`wsl -d homelab-ci -- true` /
 `wsl --terminate homelab-ci`), with no Windows drives or interop. The owner wants the PC's
 resources free when CI is not in use; A is the only option that costs nothing while off and needs
-no extra hardware. The code supports the others too (`ci_platform`: `wsl`, `hyperv`, `linux`;
-`ci_reaches_lab`): B is built once to prove it, C/D/E share the generic `linux` path and are
-written, not tested.
+no extra hardware. Only A is built. The others need no different code inside the machine (the
+bootstrap below is the same on any Debian 13), only a different way to create the machine and,
+for B–E, a tunnel peer of their own.
 
 Whichever option:
 

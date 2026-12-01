@@ -95,10 +95,10 @@ used by the 3x-ui panel and subscriptions (6902, 2096). Renewal restarts x-ui (a
 from 18:42 to **04:29** Moscow time. nginx purged so nothing can take port 80. See
 [postmortem](../postmortems/2026-11-22-tls-certificates.md).
 
-## Findings (before cleanup)
+## Findings (before cleanup) and what became of them
 
-1. Panel (6902) is public. Move it to wg-mgmt.
-2. Docker is installed and running but unused. Remove it: frees RAM on the smallest server.
-3. Disk at 72 % on a host that should need ~2 GB. Find out what's using it (`du -xh / --max-depth=2 | sort -h | tail -20`).
-4. 13 WireGuard inbounds on scattered ports make a firewall allow-list hard to maintain. Pick a fixed range for new ones (see ADR 0003, to write).
-5. Any host firewall must coexist with zapret's nft table. The `inet homelab` design does (separate table, input hook only).
+1. Panel (6902) is public. Move it to wg-mgmt. → **Done** (firewall, 2026-11-22).
+2. Docker is installed and running but unused. Remove it: frees RAM on the smallest server. → **Done** 2026-11-21.
+3. Disk at 72 % on a host that should need ~2 GB. Find out what's using it (`du -xh / --max-depth=2 | sort -h | tail -20`). → **Done:** 41 % after the cleanup above.
+4. 13 WireGuard inbounds on scattered ports make a firewall allow-list hard to maintain. Pick a fixed range for new ones. → **Done:** one UDP range for new users (ADR 0010).
+5. Any host firewall must coexist with zapret's nft table. The `inet homelab` design does (separate table, input hook only). → **Done** (ADR 0002).

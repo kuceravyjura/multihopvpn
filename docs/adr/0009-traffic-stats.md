@@ -1,6 +1,6 @@
 # ADR 0009: Traffic per user from the 3x-ui databases
 
-**Status:** accepted (staging 2026-11-24; servers pending approval)
+**Status:** accepted; live on both servers since 2026-11-24 (staging first)
 
 ## Context
 

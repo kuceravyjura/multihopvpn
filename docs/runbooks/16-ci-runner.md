@@ -115,6 +115,6 @@ exit's relay inbound carried the traffic. Earlier runs found: VMs still booting 
 `curl` missing on the runner, WireGuard MTU too big for WSL (client test uses 1200), and the
 zramswap restart failing once on the 512 MB VM under memory pressure (the handler now retries).
 
-## Not yet
+## Open
 - **Branch protection** for `main`: force pushes and deletions blocked (suggested); requiring pull
   requests and passing checks is a later decision.
