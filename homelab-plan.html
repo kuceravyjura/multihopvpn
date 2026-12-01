@@ -588,7 +588,7 @@ pre .c { color: var(--muted); }
       <ul><li>A page where users see their own traffic; Loki for central logs; Authentik single sign-on; Packer or Terraform for the Hyper-V VMs.</li></ul>
       <h4>Maybe, mostly for show</h4>
       <ul>
-        <li><b>Mobile whitelist blocks</b> (regional shutdowns where only approved services work; Cloudflare is cut too). Written up 2026-12-01 as options, <b>not built</b> (<code>docs/whitelist-bypass-options.md</code>): Server 1's address is on no list, so the fix is an entry address that is. A. a relay VM at Yandex Cloud / VK Cloud on a whitelisted address as a second entry (strongest: Reality as ya.ru, flat cost); B. XHTTP through a Russian CDN (cheap fallback, less predictable); C. WebRTC through call services (last resort; Telemost closed early 2026). Can only be confirmed with a user inside a shutdown.</li>
+        <li><b>Mobile whitelist blocks</b> (regional shutdowns where only approved services work; Cloudflare is cut too). Written up 2026-12-01 as options, <b>not built</b> (<code>docs/whitelist-bypass-options.md</code>): Server 1's address is on no list, so the fix is an entry address that is. A. a relay VM at a large domestic cloud on a whitelisted address as a second entry (strongest: Reality with a domestic name, flat cost); B. XHTTP through a domestic CDN (cheap fallback, less predictable). Already-closed methods are left out. Can only be confirmed with a user inside a shutdown.</li>
         <li><b>Cloudflare CDN fallback</b> against IP blocking: needs an own domain on Cloudflare; VLESS only.</li>
         <li><b>Country-pinned exit</b> (Psiphon behind WARP, <code>warp-plus</code>) as an extra outbound for region-locked sites. Slow; a third party sees the destinations.</li>
       </ul>
