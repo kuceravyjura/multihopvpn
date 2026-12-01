@@ -10,7 +10,7 @@ and a lab that rebuilds everything from zero.**
 ![Xray / 3x-ui](https://img.shields.io/badge/Xray-3x--ui-2b6cb0)
 
 Users press "on" in an ordinary VPN app and connect to one address. The **entry server**, in the
-users' own country (512 MB), splits their traffic: local sites leave directly and stay fast;
+users' own country (512 MB), splits their traffic: domestic sites leave directly and stay fast;
 services blocked in that country go through a disguised relay to the **exit server** abroad (1 GB),
 which also filters everyone's DNS with AdGuard Home. Management (SSH, panels, metrics) never faces
 the internet.
@@ -59,15 +59,15 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
 
 ## How traffic flows
 
-<p align="center"><img src="docs/img/routing.svg" alt="Users connect to the entry server in their own country. Local traffic leaves directly; services blocked there go over a relay to the exit server abroad. DNS goes through the relay to AdGuard Home on the exit server, with a 1.1.1.1 fallback if the exit server is down." width="100%"></p>
+<p align="center"><img src="docs/img/routing.svg" alt="Users connect to the entry server in their own country. Domestic traffic leaves directly; services blocked there go over a relay to the exit server abroad. DNS goes through the relay to AdGuard Home on the exit server, with a 1.1.1.1 fallback if the exit server is down." width="100%"></p>
 
 - **One address for users.** The entry server decides per connection: blocked services over the
-  relay to the global internet, everything else locally.
+  relay to the global internet, everything else directly to the domestic internet.
 - **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
   (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS
   ([ADR 0004](docs/adr/0004-per-user-dns-identity.md)).
 - **Reliability over cleverness.** If the exit server is down, the entry answers DNS from 1.1.1.1
-  after 1.5 s and local traffic keeps working; users never change anything
+  after 1.5 s and domestic traffic keeps working; users never change anything
   ([runbook 05](docs/runbooks/05-moscow-dns-via-adguard.md)).
 
 ## How changes ship

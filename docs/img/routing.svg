@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 620" width="920" height="620" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title id="t">How user traffic and DNS flow through the two servers</title>
-<desc id="d">Users connect to the entry server in their own country. Local traffic leaves the entry server directly. Traffic for services blocked in that country goes over a relay to the exit server abroad and leaves there. DNS queries go through the same relay to AdGuard Home on the exit server, which asks encrypted upstream resolvers; if the exit server is unreachable, the entry server falls back to 1.1.1.1 after 1.5 seconds.</desc>
+<desc id="d">Users connect to the entry server in their own country. Domestic traffic leaves the entry server directly. Traffic for services blocked in that country goes over a relay to the exit server abroad and leaves there. DNS queries go through the same relay to AdGuard Home on the exit server, which asks encrypted upstream resolvers; if the exit server is unreachable, the entry server falls back to 1.1.1.1 after 1.5 seconds.</desc>
 <style>
   .bg { fill: #ffffff; stroke: #d0d7de; }
   .box { fill: #f6f8fa; stroke: #d0d7de; }
@@ -62,8 +62,8 @@
 <text class="s" x="490" y="73" text-anchor="middle">encrypted upstream DNS</text>
 
 <rect class="box" x="690" y="180" width="200" height="56" rx="10"/>
-<text class="t" x="790" y="204" text-anchor="middle">Local internet</text>
-<text class="s" x="790" y="223" text-anchor="middle">fast, local, no extra hop</text>
+<text class="t" x="790" y="204" text-anchor="middle">Domestic internet</text>
+<text class="s" x="790" y="223" text-anchor="middle">fast, in-country, no extra hop</text>
 
 <rect class="box" x="690" y="420" width="200" height="56" rx="10"/>
 <text class="t" x="790" y="444" text-anchor="middle">1.1.1.1</text>
@@ -103,7 +103,7 @@
 
 <!-- legend -->
 <g transform="translate(625 520)">
-  <circle class="ruf" cx="6" cy="6" r="5"/><text class="s" x="20" y="10">local traffic</text>
+  <circle class="ruf" cx="6" cy="6" r="5"/><text class="s" x="20" y="10">domestic traffic</text>
   <circle class="fof" cx="6" cy="26" r="5"/><text class="s" x="20" y="30">blocked traffic, via relay</text>
   <rect class="dnf" x="1" y="41" width="10" height="10" rx="2"/><text class="s" x="20" y="50">DNS query (answer returns)</text>
   <line class="fall dn" x1="0" y1="66" x2="12" y2="66"/><text class="s" x="20" y="70">DNS fallback</text>
