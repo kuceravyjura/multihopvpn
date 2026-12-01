@@ -293,7 +293,8 @@ def apply(spec, api):
     return changes
 
 
-def warp(api):
+def warp(api, dry=False):
+    """The WARP account; dry: never register a new one (check mode), report it instead."""
     have = facts(api)["warp"]
     if have and have.get("secret_key"):
         return have
@@ -306,6 +307,9 @@ def warp(api):
         r = api.call("/xray/warp/config", {}, form=True)
         r = json.loads(r) if isinstance(r, str) else r
         cfg = r.get("config", r)
+    elif dry:
+        print("would register a new WARP account", file=sys.stderr)
+        return {"address": [], "secret_key": "", "peer_public_key": "", "pending": True}
     else:
         priv, pub = wg_keys()
         r = api.call("/xray/warp/reg", {"privateKey": priv, "publicKey": pub}, form=True)
@@ -339,10 +343,11 @@ def main():
     p.add_argument("--db")
     p.add_argument("--api")
     p.add_argument("--token")
+    p.add_argument("--dry", action="store_true", help="warp: never register (check mode)")
     a = p.parse_args()
     panel = Db(a.db) if a.db else Api(a.api, a.token or os.environ.get("XUI_TOKEN", ""))
     if a.mode == "warp":
-        print(json.dumps(warp(panel)))
+        print(json.dumps(warp(panel, dry=a.dry)))
         return
     if a.mode == "test":
         sys.exit(0 if test_outbound(panel, a.spec or "warp") else 1)

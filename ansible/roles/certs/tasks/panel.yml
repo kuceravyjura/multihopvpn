@@ -1,0 +1,39 @@
+---
+# The panel serves this server's certificate (web UI and subscriptions). Also included from
+# xui_config right after a new panel login, the other restart during a build.
+# Written with the panel STOPPED: on 2026-12-01 a setting written while the panel ran (and was
+# restarted twice within a second) was gone at the next start, on the lab's 512 MB entry server.
+- name: Panel's certificate settings
+  ansible.builtin.command: /usr/local/x-ui/x-ui setting -getCert
+  register: _certs_panel
+  changed_when: false
+  check_mode: false
+
+- name: Point the panel at the certificate
+  when: >-
+    ('cert: ' ~ certs_fullchain) not in _certs_panel.stdout_lines
+    or ('key: ' ~ certs_key) not in _certs_panel.stdout_lines
+  block:
+    - name: Stop the panel
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: stopped
+
+    - name: Set the certificate
+      ansible.builtin.command:
+        argv: [/usr/local/x-ui/x-ui, cert, -webCert, "{{ certs_fullchain }}", -webCertKey, "{{ certs_key }}"]
+      changed_when: true
+
+    - name: Start the panel, now on HTTPS
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: started
+
+    - name: The setting held
+      ansible.builtin.command: /usr/local/x-ui/x-ui setting -getCert
+      register: _certs_panel_after
+      changed_when: false
+      failed_when: >-
+        ('cert: ' ~ certs_fullchain) not in _certs_panel_after.stdout_lines
+        or ('key: ' ~ certs_key) not in _certs_panel_after.stdout_lines
+      when: not ansible_check_mode

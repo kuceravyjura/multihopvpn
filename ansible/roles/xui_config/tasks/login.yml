@@ -65,6 +65,12 @@
         name: x-ui
         state: restarted
 
+    - name: The panel still serves its certificate (certs role)
+      ansible.builtin.include_role:
+        name: certs
+        tasks_from: panel
+      when: certs_enabled | default(false) | bool and certs_for_panel | default(true) | bool
+
 - name: Read login, path and token
   ansible.builtin.slurp:
     src: /root/.homelab/xui-panel.json

@@ -10,6 +10,10 @@ option A; other options: `docs/ci-runner-options.md`). Off unless switched on. I
 | `deploy` | a merge to `main` that touches `ansible/`, or "Run workflow" | waits for your approval (environment `production`), then health check, Server 2, health check, Server 1, health check; stops at the first failure |
 
 All skip `firewall`, `hardening` and `wg_mgmt` (lock-out risk): those stay manual from the PC.
+**A plan (`--check`) leaves the servers as they were**, although it runs the pull request's own
+panel script to compare: in check mode that script and its spec go to a private temporary folder,
+removed at the end (since 2026-12-01; before, a check installed the branch's script). WARP is not
+registered and the lab's test user is not made in check mode.
 **This repository is public, and so are its Actions logs:** Ansible's output never goes to
 GitHub. Full logs stay on the runner (`/home/gha/ci-logs/`, 30 days); GitHub gets task names and
 counts (`scripts/ci-summary.py`). Health = every probe OK and no warning/critical alert firing,
@@ -80,7 +84,7 @@ asked from Prometheus on Server 2 (`scripts/ci-health.py`).
 | "Host key verification failed" | `known_hosts` lost its keys (a timed-out scan) | run the bootstrap again; it now stops if a key is missing |
 | "ansible-galaxy: command not found" | the runner's `.path` lacks `~/.local/bin` | the role manages `.path`; restart the runner |
 | The distro cannot start ("cannot find the path") | it cannot see Windows folders | add `--cd ~` to `wsl` commands |
-| "Timeout (12s) waiting for privilege escalation prompt" (shown as unreachable) | the runner's path to a server stalled for a few seconds (twice on 2026-12-01, Server 2); sudo itself answers in ~12 ms | `timeout = 30` and SSH `retries = 3` in `ansible.cfg`; re-run the job |
+| "Timeout (12s) waiting for privilege escalation prompt" (shown as unreachable) | the runner's path to a server stalled for a few seconds (twice on 2026-12-01, Server 2); sudo itself answers in ~12 ms | `timeout = 30` and SSH `retries = 3` in `ansible.cfg`. The path to Server 2 also drops packets now and then (up to 7%, measured 2026-12-01; Server 1: 0%), so plan and deploy run each host through `scripts/ci-ansible.sh`, which tries once more when a host was only unreachable (nothing failed) |
 | PC and runner disagree on the same commit | Windows line endings in deployed files | `.gitattributes` (LF for everything deployed) |
 
 ## If the runner is ever suspected compromised
