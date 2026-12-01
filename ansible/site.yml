@@ -22,6 +22,9 @@
       tags: [node_exporter]
     - role: xui
       tags: [xui]
+    - role: certs               # public certificate for panel, AdGuard, decoy (ADR 0013); after xui
+      tags: [certs]
+      when: certs_enabled | default(false) | bool
     - role: adguard
       tags: [adguard]
       when: adguard_enabled | default(false)

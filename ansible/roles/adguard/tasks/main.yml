@@ -74,6 +74,44 @@
   ansible.builtin.include_tasks: selfsigned.yml
   when: adguard_selfsigned_if_missing
 
+# AdGuard owns its config after the first start, so a server that had a config before the certs
+# role (ADR 0013) keeps old certificate paths. Point them at the role's files; AdGuard is stopped
+# meanwhile, since it writes the file back from memory.
+- name: Certificate paths from the certs role
+  when: certs_enabled | default(false) | bool and _adguard_cfg.stat.exists
+  block:
+    - name: Paths in the current config
+      ansible.builtin.command:
+        argv: [grep, -E, '^\s+(certificate_path|private_key_path):', "{{ adguard_dir }}/AdGuardHome.yaml"]
+      register: _adguard_tls_paths
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Rewrite them
+      when: >-
+        (_adguard_tls_paths.stdout_lines | map('trim') | list | sort)
+        != (['certificate_path: ' ~ adguard_cert, 'private_key_path: ' ~ adguard_key] | sort)
+      block:
+        - name: Stop AdGuard Home
+          ansible.builtin.systemd_service:
+            name: AdGuardHome
+            state: stopped
+
+        - name: Point AdGuard at the certificate
+          ansible.builtin.replace:
+            path: "{{ adguard_dir }}/AdGuardHome.yaml"
+            regexp: '^(\s+){{ item.key }}: .*$'
+            replace: '\g<1>{{ item.key }}: {{ item.value }}'
+          loop:
+            - {key: certificate_path, value: "{{ adguard_cert }}"}
+            - {key: private_key_path, value: "{{ adguard_key }}"}
+
+        - name: Start AdGuard Home
+          ansible.builtin.systemd_service:
+            name: AdGuardHome
+            state: started
+
 - name: Check for the service unit
   ansible.builtin.stat:
     path: /etc/systemd/system/AdGuardHome.service

@@ -8,12 +8,11 @@ firewall_mgmt_tcp: "{{ [xui_panel_port, 3000] }}"   # panel, AdGuard UI
 # made-up one under .test (never resolves on the internet) and a self-signed certificate.
 decoy_enabled: true
 decoy_domain: exit.homelab.test
-decoy_selfsigned_if_missing: true
+certs_domain: exit.homelab.test   # the self-signed certificate's name (no DNS has it)
 
 # AdGuard from the template (no backup to restore): DoT 853, DoQ 3452, DoH through nginx on 3452
 # (the entry server's DNS: /dns-query/srv1-moscow through the relay).
 adguard_enabled: true
 adguard_from_template: true
-adguard_selfsigned_if_missing: true
 adguard_doh_via_nginx: true
 decoy_doh_port: 3452

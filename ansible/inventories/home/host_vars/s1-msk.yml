@@ -71,3 +71,9 @@ firewall_user_udp_range: "20000-29999"
 # runbook 15). Routing, relay list and camouflage change through git, not clicks.
 xui_config_enabled: true
 xui_public_address: "{{ vault_s1_public_ip }}"
+
+# Certificate for the server's IP address (Let's Encrypt, 6 days, ADR 0013): issued by the 3x-ui
+# installer's acme.sh before the role existed; the role adopted it and keeps the installer's paths.
+certs_enabled: true
+certs_fullchain: /root/cert/ip/fullchain.pem
+certs_key: /root/cert/ip/privkey.pem

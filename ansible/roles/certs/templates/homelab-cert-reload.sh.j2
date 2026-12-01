@@ -1,0 +1,17 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Runs after every successful certificate renewal (acme.sh's reload command, role certs).
+# {{ certs_restart_services | join(' and ') }} read the certificate only at start; restarting x-ui also
+# restarts Xray (a few seconds without VPN), so they restart at {{ certs_restart_at }} the next night instead of
+# now. A renewal comes days before expiry, so the delay is harmless (postmortem 2026-11-22).
+{% for s in certs_reload_services %}
+systemctl reload {{ s }} 2>/dev/null || true
+{% endfor %}
+WHEN=$(date -d 'tomorrow {{ certs_restart_at }}' '+%Y-%m-%d %H:%M:%S')
+systemctl stop homelab-cert-reload.timer 2>/dev/null || true
+systemctl reset-failed homelab-cert-reload.timer homelab-cert-reload.service 2>/dev/null || true
+systemd-run --unit=homelab-cert-reload --on-calendar="$WHEN" \
+    --description="Restart certificate readers after a renewal" \
+    /bin/systemctl restart {% for s in certs_restart_services %}{{ s }}.service {% endfor %}
+
+logger -t homelab-cert "certificate renewed ({{ certs_name }}); restart of {{ certs_restart_services | join(', ') }} scheduled for $WHEN"

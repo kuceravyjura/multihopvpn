@@ -71,10 +71,37 @@
   register: _xui_panel_raw
   no_log: true
 
+# Once the certs role serves the panel, it speaks HTTPS only; a login file written before says
+# http. Fix the file itself: the entry server reads the exit's file too.
+- name: The login file names HTTPS where the panel has a certificate
+  vars:
+    _login: "{{ _xui_panel_raw.content | b64decode | from_json }}"
+  ansible.builtin.copy:
+    content: "{{ _login | combine({'base': _login.base | regex_replace('^http:', 'https:')}) | to_nice_json }}"
+    dest: /root/.homelab/xui-panel.json
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - certs_enabled | default(false) | bool
+    - certs_for_panel | default(true) | bool
+    - _login.base is match('http:')
+  register: _xui_login_https
+  no_log: true
+
+- name: Read it again
+  ansible.builtin.slurp:
+    src: /root/.homelab/xui-panel.json
+  register: _xui_panel_raw_https
+  when: _xui_login_https is changed
+  no_log: true
+
 - name: Panel API address and token
+  vars:
+    _login: "{{ ((_xui_panel_raw_https if _xui_login_https is changed else _xui_panel_raw).content | b64decode | from_json) }}"
   ansible.builtin.set_fact:
-    xui_api: "{{ (_xui_panel_raw.content | b64decode | from_json).base }}"
-    xui_token: "{{ (_xui_panel_raw.content | b64decode | from_json).token }}"
+    xui_api: "{{ _login.base }}"
+    xui_token: "{{ _login.token }}"
   no_log: true
 
 - name: Panel answers

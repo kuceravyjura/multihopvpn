@@ -4,8 +4,13 @@
 # Reality "self-steal" target (Xray borrows this site's TLS handshake; ADR 0006).
 
 decoy_domain: ""                     # set per host from the vault
-decoy_cert: "/etc/letsencrypt/live/{{ decoy_domain }}/fullchain.pem"   # certbot, nginx plugin
-decoy_key: "/etc/letsencrypt/live/{{ decoy_domain }}/privkey.pem"
+# The certs role's certificate where it runs (ADR 0013), else certbot's (Server 2).
+decoy_cert: >-
+  {{ certs_fullchain if certs_enabled | default(false) | bool
+     else '/etc/letsencrypt/live/' ~ decoy_domain ~ '/fullchain.pem' }}
+decoy_key: >-
+  {{ certs_key if certs_enabled | default(false) | bool
+     else '/etc/letsencrypt/live/' ~ decoy_domain ~ '/privkey.pem' }}
 decoy_selfsigned_if_missing: false   # staging only: certbot cannot issue for a LAN VM
 decoy_root: /var/www/decoy
 

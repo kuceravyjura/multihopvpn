@@ -14,3 +14,8 @@ firewall_deadman_minutes: 0         # a LAN VM is never out of reach: no dead-ma
 xui_config_enabled: true
 # End the exit's build by proving WARP carries traffic (not on live servers: see the role).
 xui_verify_warp: true
+
+# Certificates (ADR 0013 step 2): the same role and paths as real servers, but self-signed, since
+# no public authority issues for a private address. The entry trusts the exit's explicitly.
+certs_enabled: true
+certs_mode: selfsigned

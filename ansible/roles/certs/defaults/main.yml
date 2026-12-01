@@ -1,0 +1,33 @@
+---
+# Public TLS certificates from code (ADR 0013 step 2). One ACME client per server: acme.sh, which
+# issues for a domain name and for a bare IP address (Let's Encrypt's short-lived profile).
+certs_enabled: false
+
+# domain: a certificate for certs_domain (its A record must point at this server).
+# ip:     a certificate for the server's public address (6 days, renewed every few days).
+# selfsigned: the lab only; no public authority issues for a private address.
+certs_domain: ""
+certs_mode: "{{ 'domain' if certs_domain | length > 0 else 'ip' }}"
+certs_public_ip: "{{ xui_public_address | default(ansible_host) }}"
+certs_name: "{{ certs_domain if certs_mode in ['domain', 'selfsigned'] and certs_domain | length > 0 else certs_public_ip }}"
+
+# Paths: group_vars/all/certs.yml (other hosts read them).
+
+# acme.sh, pinned like 3x-ui (GitHub's tag archive and its SHA-256).
+certs_acme_version: "3.1.7"
+certs_acme_sha256: "1b674f31aab8844e0ed770d4a5907a777d259f58b476c5f9334cc846832081e7"
+certs_acme_home: /root/.acme.sh
+
+# Issuing listens on port 80 itself (standalone). Where the decoy site's nginx holds port 80,
+# nginx stops for the few seconds of an issue or renewal (at night, from acme.sh's cron).
+certs_stop_nginx: "{{ decoy_enabled | default(false) | bool }}"
+
+# Who reads the certificate. They read it only at start, and restarting x-ui also restarts Xray
+# (a few seconds without VPN), so after a renewal they restart at certs_restart_at the next
+# night (postmortem 2026-11-22). nginx reloads at once (no one notices).
+certs_restart_services: "{{ ['x-ui'] + (['AdGuardHome'] if adguard_enabled | default(false) | bool else []) }}"
+certs_reload_services: "{{ ['nginx'] if decoy_enabled | default(false) | bool else [] }}"
+certs_restart_at: "04:30"
+
+# The panel serves its web UI and subscriptions with this certificate.
+certs_for_panel: true
