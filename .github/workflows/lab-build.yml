@@ -1,7 +1,7 @@
 ---
 # Build both servers from code on the empty lab VMs (runbook 15, ADR 0011): the strongest check
-# that the code alone gives a working two-hop VPN. Manual only. BEFORE running: reset vm-entry and
-# vm-exit to their "clean-install" checkpoints (admin PowerShell, runbook 15 section 2).
+# that the code alone gives a working two-hop VPN. Manual only. BEFORE running: make vm-entry and
+# vm-exit fresh from the cloud image (homelab-vms/New-LabFleet.ps1 -Recreate, runbook 15 section 2).
 #   setup=home:  this repository's own lab settings (inventories/home, group lab)
 #   setup=fresh: the generator (ADR 0013, scripts/new-homelab.sh) makes a throwaway setup from
 #                the two addresses alone: no domain, none of the owner's settings or vault
@@ -41,7 +41,7 @@ jobs:
         working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yml -p "$ANSIBLE_COLLECTIONS_PATH" > /dev/null
 
-      - name: The lab VMs' host keys (a reset VM keeps the checkpoint's keys)
+      - name: The lab VMs' host keys (fresh VMs, new keys every build)
         run: |
           # Just-started VMs need a minute to boot: wait up to 3 min for each (first run, 2026-12-01,
           # failed here while they were still booting).
@@ -53,7 +53,7 @@ jobs:
               [ -n "$k" ] && break
               sleep 10
             done
-            [ -n "$k" ] || { echo "$ip does not answer after 3 min: are the VMs running (reset to clean-install)?"; exit 1; }
+            [ -n "$k" ] || { echo "$ip does not answer after 3 min: are the VMs running (New-LabFleet.ps1 -Recreate)?"; exit 1; }
             echo "$k" >> ~/.ssh/known_hosts
             echo "$ip answers"
           done

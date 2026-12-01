@@ -14,37 +14,55 @@ changes nothing except closing root's SSH key login.
 Group `lab` (`inventories/home/group_vars/lab.yml`): no management tunnel (the LAN plays its part, and the real
 servers' peer lists stay as they are), no dead-man switch, `xui_config_enabled: true`.
 
-## 1. The VMs (once)
+## 1. The VMs: made from code every time (since 2026-12-02)
 
-1. Debian 13 netinst ISO in `H:\Hyper-V\ISO\` (checked against `SHA512SUMS`).
-2. Administrator PowerShell, from the repo:
+The lab VMs are not installed or reset by hand any more: `homelab-vms/New-LabFleet.ps1` makes
+them from Debian 13's cloud image with cloud-init, in about a minute for both (ADR 0014 step 1).
+Before that they were installed from the netinst ISO and reset to a `clean-install` checkpoint as
+administrator (~10 minutes per test).
+
+First builds on them, 2026-12-02 (`lab-build` in CI): both VMs up in 74 s; `home` built in
+7 min 42 s ([run 46745851955](https://github.com/kuceravyjura/multihopvpn/actions/runs/46745851955)),
+`fresh` (the generator) in 6 min 56 s ([run 46748089338](https://github.com/kuceravyjura/multihopvpn/actions/runs/46748089338));
+both: second run only SSH hardening, real client through both hops passed. The same build on the
+ISO-installed VMs took 14 min 42 s.
+
+Once per PC:
+1. Your Windows user in "Hyper-V Administrators" (administrator PowerShell, then sign out and in):
    ```powershell
-   .\homelab-vms\New-LabVm.ps1 -Name vm-entry -MemoryMB 1024 -IsoPath 'H:\Hyper-V\ISO\debian-13.x.x-amd64-netinst.iso'
-   .\homelab-vms\New-LabVm.ps1 -Name vm-exit  -MemoryMB 1024 -IsoPath 'H:\Hyper-V\ISO\debian-13.x.x-amd64-netinst.iso'
+   Add-LocalGroupMember -SID S-1-5-32-578 -Member $env:USERNAME
    ```
-   (1 GB for the installer to see the network card; vm-entry goes back to 512 MB in step 5.)
-3. Install as in runbook 03 step 3 (hostname, a normal user, only SSH server + standard
-   utilities).
-4. From WSL, per VM (`<dhcp-ip>` from `ip -br a` on its console, `<user>` = the installer's user):
+2. The router's DHCP pool leaves `.2–.99` free (here: `.100–.254`): lab addresses are fixed.
+3. The base image (WSL, `qemu-utils` installed), SHA-512 checked against Debian's list:
    ```bash
-   ssh-copy-id <user>@<dhcp-ip>          # and the CI runner's key too, for lab-build (runbook 16)
-   scp homelab-vms/lab-vm-init.sh <user>@<dhcp-ip>:
-   ssh -t <user>@<dhcp-ip> "su -c 'bash lab-vm-init.sh vm-entry 192.168.0.71 <user>'"   # root password
+   B=https://cloud.debian.org/images/cloud/trixie/latest; cd /mnt/h/Hyper-V/Lab/base
+   curl -fsSLO "$B/SHA512SUMS"; curl -fsSLO "$B/debian-13-genericcloud-amd64.qcow2"
+   grep -E ' debian-13-genericcloud-amd64\.qcow2$' SHA512SUMS | sha512sum -c -
+   cp debian-13-genericcloud-amd64.qcow2 /tmp/d.qcow2 && qemu-img resize -q /tmp/d.qcow2 10G
+   qemu-img convert -O vhdx -o subformat=dynamic /tmp/d.qcow2 debian-13-genericcloud-amd64.vhdx
    ```
-   It sets the name, the fixed address, `resolv.conf` (Debian 13: `dns-nameservers` needs the
-   resolvconf package) and root's SSH key, then reboots.
-   Tip: the Hyper-V console's "Type clipboard text" mangles text on a non-English layout; use SSH.
-5. Shut both down cleanly, then (administrator PowerShell):
-   ```powershell
-   Set-VMMemory vm-entry -StartupBytes 512MB; Checkpoint-VM vm-entry -SnapshotName clean-install; Checkpoint-VM vm-exit -SnapshotName clean-install; Start-VM vm-entry, vm-exit
-   ```
+   A newer image later: replace the file, then recreate the VMs (their disks are differencing
+   disks on it).
+
+| VM | Plays | Size | Address |
+|---|---|---|---|
+| `vm-entry` | Server 1 (entry, group `xray_entry`) | 1 vCPU, 512 MB | 192.168.0.71 |
+| `vm-exit` | Server 2 (exit, group `xray_exit`) | 1 vCPU, 1 GB | 192.168.0.72 |
+
+(`homelab-vms/lab-pair.psd1`.) Each VM: a differencing disk on the base image, a cloud-init ISO
+(name, fixed address, root's SSH keys = `admin_ssh_public_keys`, so the CI runner's key too;
+password login off), Secure Boot. The script refuses an address that already answers and removes
+only VMs it made.
 
 ## 2. Build (every test)
 
+Fresh VMs (normal PowerShell, no administrator):
 ```powershell
-'vm-entry','vm-exit' | ForEach-Object { Restore-VMCheckpoint -VMName $_ -Name clean-install -Confirm:$false; Start-VM $_ }
+.\homelab-vms\New-LabFleet.ps1 -Fleet .\homelab-vms\lab-pair.psd1 -Recreate
 ```
+Then either CI (`gh workflow run lab-build`, runbook 16) or by hand from WSL:
 ```bash
+ssh-keygen -R 192.168.0.71; ssh-keygen -R 192.168.0.72      # new VMs, new host keys
 cd ansible
 ansible-playbook site.yml -l lab -e ansible_user=root -e ssh_permit_root_login=prohibit-password   # new servers: root first
 ansible-playbook site.yml -l lab                                                                    # as ops: only closes root login
@@ -154,9 +172,9 @@ lab first. **Never use the panel's own "update" button**: the role would then st
    ```
    Put version and checksum in `roles/xui/defaults/main.yml`; commit (production is untouched:
    nothing upgrades without `xui_upgrade`).
-2. **Lab, from zero:** reset both VMs to `clean-install`, build (section 2), check (section 3),
+2. **Lab, from zero:** fresh VMs (section 2), build (section 2), check (section 3),
    including the real client with both test-user configs.
-3. **Lab, the production path (an upgrade in place):** reset again, build with the old version
+3. **Lab, the production path (an upgrade in place):** fresh VMs again, build with the old version
    (`-e xui_version=<old> -e xui_sha256=<old>`), then
    `ansible-playbook site.yml -l lab -e xui_upgrade=true`: the panel restarts on the new version,
    the panel role runs, the client test must pass again. Fix whatever broke (as the `/clients/add`
