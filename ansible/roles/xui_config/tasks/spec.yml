@@ -17,7 +17,8 @@
       short_id: "{{ _have.short_ids | first }}"
       server_name: "{{ _spec.names | last }}"
       path: "{{ _have.path }}"
-      dns_name: "{{ _exit.decoy_domain }}"
+      # The name the entry uses for the exit (DoH, routing); its address where it has no domain.
+      dns_name: "{{ _exit.decoy_domain | default('', true) or _exit.xui_public_address }}"
 
 - name: The exit server's WARP account (kept once registered)
   when: xui_role == 'exit'

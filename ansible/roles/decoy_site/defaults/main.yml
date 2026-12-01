@@ -3,7 +3,7 @@
 # Two jobs: an ordinary-looking web server for anyone who visits the address, and the
 # Reality "self-steal" target (Xray borrows this site's TLS handshake; ADR 0006).
 
-decoy_domain: ""                     # set per host from the vault
+decoy_domain: ""                     # the exit's domain; empty: the site answers on the address (certs role, IP mode)
 # The certs role's certificate where it runs (ADR 0013), else certbot's (Server 2).
 decoy_cert: >-
   {{ certs_fullchain if certs_enabled | default(false) | bool
@@ -15,7 +15,7 @@ decoy_selfsigned_if_missing: false   # staging only: certbot cannot issue for a 
 decoy_root: /var/www/decoy
 
 # The theme is picked from the domain, so each server gets its own, stable site.
-decoy_seed: "{{ decoy_domain }}"
+decoy_seed: "{{ decoy_domain | default('', true) or inventory_hostname }}"
 decoy_themes:
   - name: Lakeview Carpentry
     tagline: Custom furniture and joinery, built to last.

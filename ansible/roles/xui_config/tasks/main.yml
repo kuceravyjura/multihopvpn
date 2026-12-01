@@ -134,7 +134,7 @@
     # Likewise for its certificate: real servers have a public CA's, the lab a self-signed one, which
     # Xray's DoH to AdGuard (through the relay) would refuse. Trust exactly that certificate.
     - name: The exit server's certificate, where no public CA signed it (lab)
-      when: xui_pin_exit_name | default(false)
+      when: xui_pin_exit_name | default(false) or hostvars[xui_exit_host].certs_mode | default('') == 'selfsigned'
       block:
         - name: Read it on the exit server
           ansible.builtin.slurp:

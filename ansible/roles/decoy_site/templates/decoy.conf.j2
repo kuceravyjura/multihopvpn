@@ -6,7 +6,7 @@
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
-    server_name {{ decoy_domain }};
+    server_name {{ decoy_domain | default('', true) or '_' }};
     server_tokens off;
 
     location / {
@@ -17,7 +17,7 @@ server {
 server {
     listen 443 ssl http2 default_server;
     listen [::]:443 ssl http2 default_server;
-    server_name {{ decoy_domain }};
+    server_name {{ decoy_domain | default('', true) or '_' }};
     server_tokens off;
 
     ssl_certificate {{ decoy_cert }};
@@ -45,7 +45,7 @@ server {
 server {
     listen {{ decoy_doh_port }} ssl http2;
     listen [::]:{{ decoy_doh_port }} ssl http2;
-    server_name {{ decoy_domain }};
+    server_name {{ decoy_domain | default('', true) or '_' }};
     server_tokens off;
 
     ssl_certificate {{ decoy_cert }};

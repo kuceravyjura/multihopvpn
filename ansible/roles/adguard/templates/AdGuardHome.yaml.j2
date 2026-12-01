@@ -25,7 +25,7 @@ dns:
   cache_size: 4194304
 tls:
   enabled: true
-  server_name: {{ adguard_server_name }}
+  server_name: "{{ adguard_server_name }}"
   force_https: false
   port_https: 0                      # DoH comes through nginx (adguard_doh_via_nginx)
   port_dns_over_tls: {{ adguard_port_dot }}

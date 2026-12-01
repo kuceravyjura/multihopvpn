@@ -25,8 +25,10 @@
   "balancers": [],
   "rules": [
     {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+{% if xui_relay.dns_name != xui_relay.address %}
     {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to Server 2 (by name)", "inboundTag": ["dns-module"],
      "domain": ["full:{{ xui_relay.dns_name }}"], "outboundTag": "{{ xui_relay_tag }}"},
+{% endif %}
     {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to Server 2 (by IP)", "inboundTag": ["dns-module"],
      "ip": ["{{ xui_relay.address }}"], "outboundTag": "{{ xui_relay_tag }}"},
     {"type": "field", "ruleTag": "Phase 4: DNS fallback {{ xui_dns_fallback }} leaves directly", "inboundTag": ["dns-module"],
@@ -42,7 +44,7 @@
 },
 "dns": {
   "tag": "dns-module",
-  "hosts": {"{{ xui_relay.dns_name }}": "{{ xui_relay.address }}"},
+  "hosts": {{ ({xui_relay.dns_name: xui_relay.address} if xui_relay.dns_name != xui_relay.address else {}) | to_json }},
   "servers": [{"address": "https://{{ xui_relay.dns_name }}:3452/dns-query/{{ xui_dns_client_id }}", "timeoutMs": 1500},
               "{{ xui_dns_fallback }}"],
   "queryStrategy": "UseIPv4"

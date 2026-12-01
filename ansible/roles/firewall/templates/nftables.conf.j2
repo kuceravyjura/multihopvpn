@@ -32,8 +32,11 @@ table inet homelab {
         # Management only: {{ mgmt_tcp | join(', ') }}
         iifname "{{ wg_mgmt_interface }}" tcp dport { {{ mgmt_tcp | join(', ') }} } accept
 
-{% if firewall_public_tcp %}
-        tcp dport { {{ firewall_public_tcp | map('string') | unique | join(', ') }} } accept
+{% set pub_tcp = (firewall_public_tcp
+                   + ([80] if certs_enabled | default(false) | bool and certs_mode | default('ip') != 'selfsigned' else []))
+                  | map('string') | unique | list %}
+{% if pub_tcp %}
+        tcp dport { {{ pub_tcp | join(', ') }} } accept
 {% endif %}
 {% if pub_udp %}
         udp dport { {{ pub_udp | join(', ') }} } accept
