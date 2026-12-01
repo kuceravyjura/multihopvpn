@@ -7,7 +7,9 @@ The `backup` role installs `homelab-backup.timer` on every edge host: 03:40 serv
 
 Contents, when present: `x-ui.db` (SQLite online backup, integrity-checked), `AdGuardHome.yaml`,
 `/etc/letsencrypt`, `/root/.acme.sh`, `/etc/nginx`, `/etc/wireguard`, x-ui and AdGuard units,
-nftables files, wg-easy data.
+nftables files, wg-easy data, and since 2026-12-01 what Ansible made on the server and keeps only
+there: `/root/.homelab` (panel and AdGuard logins, API tokens, the panel spec), `/etc/homelab`
+(the certs role's certificate) and `/root/cert` (Server 1's IP certificate).
 
 Check: `ssh vps2 systemctl list-timers homelab-backup.timer` and `ls -la /var/backups/homelab`.
 
@@ -49,7 +51,8 @@ Staging differences: Server 2's certificates are not copied; `xui_selfsigned_if_
 switched off after every restore (`xui_restore_disable_nodes`, default true).
 
 For a real rebuild of Server 2 also restore `/etc/letsencrypt` (or let certbot issue new
-certificates), the nginx site and the wg-easy data from the same archive, and set
+certificates), the nginx site, `/root/.homelab` (so Ansible keeps the panel's login and token
+instead of making new ones) and the wg-easy data from the same archive, and set
 `xui_restore_disable_nodes: false` so the panel link to Server 1 keeps working.
 
 ## Reset staging to a fresh install

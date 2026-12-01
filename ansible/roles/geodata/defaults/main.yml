@@ -1,3 +1,6 @@
 ---
 # Local server time. Users reconnect within seconds when x-ui restarts; only when the list changed.
 geodata_time: "04:30"
+# Another country's list (a geosite.dat with a "<url>.sha256sum" next to it, as runetfreedom
+# publishes): set its URL here and xui_relay_blocklist to its category. Empty: Russia's list.
+geodata_url: ""

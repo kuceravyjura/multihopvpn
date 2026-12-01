@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Managed by Ansible (role: backup). Nightly snapshot of the state that can't be rebuilt
-# from the repo: panel database, AdGuard config, certificates, web and tunnel configs.
+# from the repo: panel database, AdGuard config, certificates, logins made on the server, web and
+# tunnel configs.
 # Output: {{ backup_dir }}/<host>-<date>.tar.gz (root:{{ backup_reader_group }}, 0640).
 set -euo pipefail
 umask 077

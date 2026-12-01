@@ -9,11 +9,15 @@ and a lab that rebuilds everything from zero.**
 ![Debian 13](https://img.shields.io/badge/Debian-13-a81d33?logo=debian&logoColor=white)
 ![Xray / 3x-ui](https://img.shields.io/badge/Xray-3x--ui-2b6cb0)
 
-Users press "on" in an ordinary VPN app and connect to one address. The **entry server** (Moscow,
-512 MB) splits their traffic: Russian sites leave directly and stay fast; blocked services go
-through a disguised relay to the **exit server** (Lithuania, 1 GB), which also filters everyone's
-DNS with AdGuard Home. Management (SSH, panels, metrics) never faces the internet: it runs over a
-separate WireGuard network from home.
+Users press "on" in an ordinary VPN app and connect to one address. The **entry server**, in the
+users' own country (512 MB), splits their traffic: domestic sites leave directly and stay fast;
+services blocked in that country go through a disguised relay to the **exit server** abroad (1 GB),
+which also filters everyone's DNS with AdGuard Home. Management (SSH, panels, metrics) never faces
+the internet.
+
+Built first against Russia's blocks (this repository's own servers are an entry in Moscow and an
+exit in Lithuania), the design works for any country: the block list and the entry's camouflage
+are settings ([another country](#another-country)).
 
 Everything (both servers, their panels, certificates, firewall, monitoring) is described in this
 repository and applied by Ansible. The same code builds a new pair of servers with one command.
@@ -32,8 +36,9 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
 
 ## Highlights
 
-- **Split routing that keeps up by itself.** A hand-made list plus Russia's public block list,
-  refreshed nightly, decide what takes the relay ([ADR 0008](docs/adr/0008-relay-by-block-list.md)).
+- **Split routing that keeps up by itself.** A hand-made list plus a public block list for the
+  entry's country (Russia's by default), refreshed nightly, decide what takes the relay
+  ([ADR 0008](docs/adr/0008-relay-by-block-list.md)).
 - **A relay that looks like a normal website.** VLESS + Reality, borrowing the exit server's own
   small site, so name, address and certificate match ([ADR 0006](docs/adr/0006-reality-camouflage.md)).
 - **Panels from code.** Inbounds, routing, relay and WARP are generated from Ansible; keys are made
@@ -47,21 +52,22 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
   services at night, not mid-evening ([runbook 17](docs/runbooks/17-certificates.md)).
 - **New users from Telegram.** A button makes a person's WireGuard config and QR code, applied live
   ([ADR 0010](docs/adr/0010-users-from-telegram.md)).
-- **Checked, not assumed.** Agents test sites from Moscow, through the users' own routing and from
-  Lithuania; an alert fires when users can't open a site that Lithuania can ([ADR 0007](docs/adr/0007-reachability-checker.md)).
+- **Checked, not assumed.** Agents test sites directly from the entry's country, through the users'
+  own routing and from abroad; an alert fires when users can't open a site that the exit can
+  ([ADR 0007](docs/adr/0007-reachability-checker.md)).
 - **Written down.** 13 architecture decisions, 18 runbooks, 3 postmortems.
 
 ## How traffic flows
 
-<p align="center"><img src="docs/img/routing.svg" alt="Users connect to Server 1 in Moscow. Russian traffic leaves directly; blocked services go over a relay to Server 2 in Lithuania. DNS goes through the relay to AdGuard Home on Server 2, with a 1.1.1.1 fallback if Server 2 is down." width="100%"></p>
+<p align="center"><img src="docs/img/routing.svg" alt="Users connect to the entry server in their own country. Domestic traffic leaves directly; services blocked there go over a relay to the exit server abroad. DNS goes through the relay to AdGuard Home on the exit server, with a 1.1.1.1 fallback if the exit server is down." width="100%"></p>
 
 - **One address for users.** The entry server decides per connection: blocked services over the
-  relay, everything else locally.
+  relay to the global internet, everything else directly to the domestic internet.
 - **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
   (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS
   ([ADR 0004](docs/adr/0004-per-user-dns-identity.md)).
 - **Reliability over cleverness.** If the exit server is down, the entry answers DNS from 1.1.1.1
-  after 1.5 s and Russian traffic keeps working; users never change anything
+  after 1.5 s and domestic traffic keeps working; users never change anything
   ([runbook 05](docs/runbooks/05-moscow-dns-via-adguard.md)).
 
 ## How changes ship
@@ -102,8 +108,8 @@ Two fresh VPS and one command ([ADR 0013](docs/adr/0013-one-command-setup.md),
 
 **You need:**
 - **Two servers** running Debian 13 that let root in with your SSH key, as most providers set
-  them up. The entry server, where users connect, needs 512 MB; this design puts it in Russia. The
-  exit server, where traffic leaves, needs 1 GB.
+  them up. The entry server, where users connect, needs 512 MB and sits in the users' country.
+  The exit server, where blocked traffic leaves, needs 1 GB and sits abroad.
 - **One machine to run it from:** Linux or WSL, with `ansible-core` (`pip install ansible-core`)
   and `ssh`.
 - **A domain (optional).** Point `entry.<domain>` and `exit.<domain>` at the two servers first.
@@ -136,6 +142,18 @@ the same playbook: `ansible-playbook -i inventories/mysetup/hosts.yml --vault-pa
 - the management tunnel.
 
 [`vault.example.yml`](ansible/vault.example.yml) lists the secrets each one needs.
+
+### Another country
+
+The defaults are set for Russia. For another country, change these in your inventory
+(`inventories/<name>/group_vars/xray_entry.yml`) before the first build:
+
+| What | Setting | Default |
+|---|---|---|
+| The country's block list (what takes the relay) | `geodata_url` (a `geosite.dat` with a `.sha256sum` next to it) and `xui_relay_blocklist` (its category) | Russia's list from runetfreedom |
+| The entry's camouflage: a popular site in that country ([ADR 0006](docs/adr/0006-reality-camouflage.md)) | `xui_entry_inbounds` (`target`, `names`) | `ya.ru` |
+| Sites the reachability checks watch | `reach_sites` | popular sites blocked in Russia, plus `ya.ru` as a control |
+| Your own additions to the relay | `xui_relay_domains` | none |
 
 ## Documentation
 

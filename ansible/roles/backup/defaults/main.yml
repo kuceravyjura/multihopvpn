@@ -20,6 +20,11 @@ backup_paths:
   - /etc/systemd/system/AdGuardHome.service
   - /etc/nftables.conf
   - /etc/nftables.d
+  # Made on the server by Ansible and kept there only (ADR 0011, 0013): panel and AdGuard logins,
+  # API tokens, the panel spec; the certs role's certificate, and the 3x-ui installer's (Server 1).
+  - /root/.homelab
+  - /etc/homelab
+  - /root/cert
 
 # node_exporter's text-file directory (Debian/Ubuntu default): the backup reports its result there.
 backup_metrics_dir: /var/lib/prometheus/node-exporter
