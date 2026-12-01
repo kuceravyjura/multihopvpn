@@ -27,7 +27,7 @@ servers' peer lists stay as they are), no dead-man switch, `xui_config_enabled: 
    utilities).
 4. From WSL, per VM (`<dhcp-ip>` from `ip -br a` on its console, `<user>` = the installer's user):
    ```bash
-   ssh-copy-id <user>@<dhcp-ip>
+   ssh-copy-id <user>@<dhcp-ip>          # and the CI runner's key too, for lab-build (runbook 16)
    scp homelab-vms/lab-vm-init.sh <user>@<dhcp-ip>:
    ssh -t <user>@<dhcp-ip> "su -c 'bash lab-vm-init.sh vm-entry 192.168.0.71 <user>'"   # root password
    ```

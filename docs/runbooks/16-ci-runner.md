@@ -87,9 +87,27 @@ It holds root-equivalent access (the vault password and an SSH key `ops` accepts
 2. Remove its key from `admin_ssh_public_keys`, run `--tags hardening` on both servers.
 3. Rotate the vault password (runbook 08 for the kit); `wsl --unregister homelab-ci`.
 
-## Not yet
+## The lab build from CI (`lab-build.yml`)
 
-- **Lab build from CI** (`lab-build.yml`, runbook 15 from zero): needs the lab VMs' `clean-install`
-  checkpoints to accept the runner's SSH key for root, and a way to reset them (Hyper-V admin).
+Runbook 15 from zero, with no manual steps after the reset: build as root, a second run as `ops`
+(only SSH hardening may change), then a real client (VLESS and WireGuard) through both VMs.
+Manual only; it touches the lab, never the servers.
+
+1. The VMs' `clean-install` checkpoints must let the runner's key in as root: when making them
+   (runbook 15 section 1), `ssh-copy-id` both your key and the runner's
+   (`wsl -d homelab-ci -u gha --cd ~ -- cat .ssh/id_ed25519.pub`) to the installer's user, since
+   `lab-vm-init.sh` copies that user's keys to root.
+2. Reset both VMs (administrator PowerShell, runbook 15 section 2), `Start-Ci.ps1`, then
+   `gh workflow run lab-build --ref main` (or the Actions tab).
+3. GitHub shows the build time, the second-run verdict and the client results; the full logs are in
+   `~/ci-logs/lab-<run id>-*.log` on the runner.
+
+First green run 2026-12-01 (run 46543945275): build 14 min 42 s (9 min from the PC; the runner
+shares the PC), second run only SSH hardening, client 200/200 over both VLESS and WireGuard, the
+exit's relay inbound carried the traffic. Earlier runs found: VMs still booting (now waits 3 min),
+`curl` missing on the runner, WireGuard MTU too big for WSL (client test uses 1200), and the
+zramswap restart failing once on the 512 MB VM under memory pressure (the handler now retries).
+
+## Not yet
 - **Branch protection** for `main`: force pushes and deletions blocked (suggested); requiring pull
   requests and passing checks is a later decision.

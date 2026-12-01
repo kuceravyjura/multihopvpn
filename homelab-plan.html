@@ -572,7 +572,8 @@ pre .c { color: var(--muted); }
     <li class="phase"><div class="num">E</div><div class="phase-body">
       <div class="phase-head"><h3>Zero-effort setup from scratch</h3><span class="pill p-warn">Started</span></div>
       <ul>
-        <li><b>Milestone 1 done 2026-11-30</b> (ADR 0011, runbook 15): two empty Debian 13 VMs become the working chain in one run (9 min): panels from code, keys generated on the server, relay wired up, WARP registered. Same day: AdGuard from a template (DoT, DoQ, DoH with ClientIDs; 20/20 settings as on Server 2), and a test user at the end (VLESS link + WireGuard config with QR codes) that a real client connects with. Production adopted the same day: both panels matched the code and the role is on for both servers (0 changes, no restart); 3x-ui upgrades now go through the lab (version guard). Left: CI running the build (F).</li>
+        <li><b>Milestone 1 done 2026-11-30</b> (ADR 0011, runbook 15): two empty Debian 13 VMs become the working chain in one run (9 min): panels from code, keys generated on the server, relay wired up, WARP registered. Same day: AdGuard from a template (DoT, DoQ, DoH with ClientIDs; 20/20 settings as on Server 2), and a test user at the end (VLESS link + WireGuard config with QR codes) that a real client connects with. Production adopted the same day: both panels matched the code and the role is on for both servers (0 changes, no restart); 3x-ui upgrades now go through the lab (version guard).</li>
+        <li><b>CI builds it 2026-12-01</b> (runbook 16): the <code>lab-build</code> workflow turns the two reset VMs into the working chain with no manual steps (15 min), checks that a second run changes nothing but SSH hardening, and passes a real client over VLESS and WireGuard through both hops. Next: the one-command setup for a new user.</li>
         <li>One command: two SSH addresses and an optional domain. It generates the vault and management keys and installs everything.</li>
         <li>Builds the panels from code: relay pair, routing, DNS, AdGuard, certificates and camouflage. Prints the panel links and the first user's QR code.</li>
         <li>A button app later.</li>
@@ -581,7 +582,7 @@ pre .c { color: var(--muted); }
     </div></li>
     <li class="phase"><div class="num">F</div><div class="phase-body">
       <div class="phase-head"><h3>CI/CD deploys</h3><span class="pill p-ok">Done</span></div>
-      <ul><li>Done 2026-12-01: pull requests show the servers' changes, merges deploy after approval with health checks (runbook 16). Next: the zero-setup lab build as a CI job, the strongest check.</li></ul>
+      <ul><li>Done 2026-12-01: pull requests show the servers' changes, merges deploy after approval with health checks (runbook 16). Same day: the zero-setup lab build as a manual CI job, green end to end.</li></ul>
     </div></li>
     <li class="phase"><div class="num">G</div><div class="phase-body">
       <div class="phase-head"><h3>Extras</h3><span class="pill p-idle">Phase 9</span></div>
