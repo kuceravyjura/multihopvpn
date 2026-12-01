@@ -191,6 +191,17 @@ def norm(x):
     return x
 
 
+def ours(t):
+    """The template without the routing rules the panel adds by itself (ruleTag "xui-...", e.g.
+    "xui-dns-allow" when the DNS server is a private address): it puts them back after every
+    update, so comparing them would report a change on every run."""
+    if not isinstance(t, dict) or not isinstance(t.get("routing"), dict):
+        return t
+    rules = [r for r in t["routing"].get("rules", [])
+             if not str((r or {}).get("ruleTag", "")).startswith("xui-")]
+    return {**t, "routing": {**t["routing"], "rules": rules}}
+
+
 def diff(a, b, path=""):
     """Paths where a (have) and b (want) differ. Secret values are masked in the output."""
     out = []
@@ -222,7 +233,7 @@ def plan(spec, panel):
         if d:
             changes.append(("update", s, cur, d))
     if spec.get("template") is not None:
-        d = diff(norm(panel.template()), norm(spec["template"]))
+        d = diff(norm(ours(panel.template())), norm(ours(spec["template"])))
         if d:
             changes.append(("template", None, None, d))
     return changes
