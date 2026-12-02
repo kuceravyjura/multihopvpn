@@ -10,7 +10,7 @@ Each kind of document has one job. Pick by what you want to do:
 | Look up a fact: hosts, ports, history | **inventory** (reference) | [inventory/](inventory/) |
 | Learn from what went wrong | **postmortems** (blameless: timeline, cause, fixes) | [postmortems/](postmortems/) |
 | See results of tests and spikes | **test logs** | [tests/](tests/) |
-| See what comes next | the [roadmap](roadmap.md) | |
+| See what comes next | the [roadmap](roadmap.md); the finished first one in [archive/](archive/roadmap-1.md) | |
 | Compare options before a decision | **research**: options written up, some never built | [research/](research/) |
 | See how a finished project was carried out | **archive**: finished plans, kept for the record | [archive/](archive/) |
 
