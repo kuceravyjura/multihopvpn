@@ -45,8 +45,10 @@ jobs:
       - name: No inventory overrides the design from its group_vars/all (ignored by Ansible)
         run: python3 scripts/check-inventory-all.py
 
-      - name: Telegram bot role and security rules (fake panel, no network)
-        run: python3 ansible/roles/reach_bot/tests/test_roles.py
+      - name: Telegram bot role and security rules, VLESS lifecycle (fake panel, no network)
+        run: |
+          python3 ansible/roles/reach_bot/tests/test_roles.py
+          python3 ansible/roles/reach_bot/tests/test_vless.py
 
       # Collections from the cache when ansible/requirements.yml is unchanged: a Galaxy outage
       # (a 502 failed lint on 2026-12-02) then cannot fail the job. A change to the file installs

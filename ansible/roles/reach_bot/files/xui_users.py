@@ -5,7 +5,14 @@ on, a free UDP port from the user range. 3x-ui applies new and changed inbounds 
 restart; tested 2026-11-24 on 3.11.0), so other users are not interrupted.
 
 The token is a 3x-ui API token with scope "node-sync": it may only list, add, update and delete
-inbounds and clients (and restart Xray), not touch panel settings or logins."""
+inbounds and clients (and restart Xray), not touch panel settings or logins.
+
+VLESS (ADR 0010, 2026-12-03): a person may also get one VLESS client, attached to every user VLESS
+inbound of the server (vless_tags) and linked to the person by its comment ("wg:<inbound tag>").
+It follows the person: set_enable and delete_user act on it too. Proven on the lab entry
+(3x-ui 3.11.0, node-sync token): /clients/add with several inboundIds, /clients/update/:email and
+/clients/del/:email apply live; the panel keeps Vision only on the TCP inbound and drops it on
+XHTTP by itself. The share links are built here (/clients/links is not in node-sync's scope)."""
 import ipaddress
 import json
 import random
@@ -13,13 +20,17 @@ import re
 import secrets
 import ssl
 import subprocess
+import urllib.parse
 import urllib.request
+import uuid
 
 SNIFFING = {"enabled": True, "destOverride": ["http", "tls", "quic"], "metadataOnly": False, "routeOnly": False}
 # Tunnel MTU for new users, on both ends (inbound and .conf). With the default 1420 the outer
 # packets reach 1500 bytes, and on paths with less room (PPPoE, mobile) big ones are dropped
 # silently: text works, photos and downloads over TCP stall (seen 2026-12-02 on Server 2).
 WG_MTU = 1280
+VISION = "xtls-rprx-vision"   # only on TCP (RAW) links; XHTTP links carry no flow
+LINK = "wg:"                  # a VLESS client's comment: "wg:<the person's WireGuard inbound tag>"
 
 
 def wg_keys():
@@ -48,9 +59,11 @@ def slug(name):
 class Panel:
     """One server's panel. base = https://<tunnel-ip>:<port><secret path> (over the management tunnel)."""
 
-    def __init__(self, key, title, base, token, endpoint_host, port_lo, port_hi, dns="1.1.1.1, 1.0.0.1"):
+    def __init__(self, key, title, base, token, endpoint_host, port_lo, port_hi, dns="1.1.1.1, 1.0.0.1",
+                 vless_tags=()):
         self.key, self.title, self.base, self.token = key, title, base.rstrip("/"), token
         self.endpoint_host, self.port_lo, self.port_hi, self.dns = endpoint_host, port_lo, port_hi, dns
+        self.vless_tags = list(vless_tags)   # user VLESS inbounds, in link order
         # The panel's certificate is for its public name; the call goes over the management tunnel
         # to the tunnel address, so the name cannot match. The tunnel itself is the trust anchor.
         self._ctx = ssl.create_default_context()
@@ -73,13 +86,16 @@ class Panel:
         return [i for i in (self._call("/inbounds/list") or []) if not i.get("nodeId")]
 
     def wg_users(self):
+        ibs = self.inbounds()
+        vl = self._vless(ibs)
         out = []
-        for i in self.inbounds():
+        for i in ibs:
             if i.get("protocol") != "wireguard":
                 continue
             s = js(i.get("settings"))
             stats = {c.get("email"): c.get("up", 0) + c.get("down", 0) for c in (i.get("clientStats") or [])}
-            out.append({"id": i["id"], "remark": i.get("remark", ""), "port": i["port"], "enable": i.get("enable", True),
+            out.append({"id": i["id"], "tag": i.get("tag", ""), "vless": vl.get(i.get("tag", "")),
+                        "remark": i.get("remark", ""), "port": i["port"], "enable": i.get("enable", True),
                         "up": i.get("up", 0), "down": i.get("down", 0),
                         "devices": [c.get("email", "") for c in s.get("clients", [])],
                         "device_traffic": {c.get("email", ""): stats.get(c.get("email"), 0) for c in s.get("clients", [])}})
@@ -149,10 +165,81 @@ class Panel:
         self._update(ib, s)
 
     def set_enable(self, inbound_id, enable, remark=None):
-        self._update(self.get(inbound_id), enable=enable, remark=remark)
+        """The person's WireGuard inbound, and their VLESS client if they have one."""
+        ib = self.get(inbound_id)
+        v = self._vless().get(ib.get("tag", ""))
+        if v and v["enable"] != enable:
+            self._call(f"/clients/update/{v['email']}", {**v["client"], "enable": enable})
+        self._update(ib, enable=enable, remark=remark)
 
     def delete_user(self, inbound_id):
+        """VLESS client first: if the inbound's delete then fails, the person is still there."""
+        v = self._vless().get(self.get(inbound_id).get("tag", ""))
+        if v:
+            self._call(f"/clients/del/{v['email']}", {})
         self._call(f"/inbounds/del/{inbound_id}", {})
+
+    # --- VLESS ---------------------------------------------------------------------------
+    def _vless(self, ibs=None):
+        """WireGuard inbound tag -> its person's VLESS client: email, enable, traffic, the inbounds it
+        is on, and the client itself (for /clients/update)."""
+        out = {}
+        for i in (ibs if ibs is not None else self.inbounds()):
+            if i.get("tag") not in self.vless_tags:
+                continue
+            stats = {c.get("email"): c.get("up", 0) + c.get("down", 0) for c in (i.get("clientStats") or [])}
+            for c in js(i.get("settings")).get("clients", []):
+                link = c.get("comment") or ""
+                if not link.startswith(LINK):
+                    continue
+                v = out.setdefault(link[len(LINK):], {"email": c.get("email", ""), "client": c, "enable": c.get("enable", True),
+                                                      "traffic": stats.get(c.get("email"), 0), "tags": []})
+                v["tags"].append(i["tag"])
+                if c.get("flow"):
+                    v["client"] = c   # the copy with the flow (the TCP inbound's): updates keep Vision there
+        return out
+
+    def create_vless(self, inbound_id, name):
+        """The person's VLESS client on every user VLESS inbound of this server (once)."""
+        ib = self.get(inbound_id)
+        if self._vless().get(ib["tag"]):
+            raise RuntimeError("this user already has VLESS")
+        ids = [i["id"] for i in self.inbounds() if i.get("tag") in self.vless_tags]
+        if not ids:
+            raise RuntimeError(f"{self.title}: no VLESS inbound for users")
+        c = {"id": str(uuid.uuid4()), "email": f"{slug(name)}-{secrets.token_hex(2)}-vless", "flow": VISION,
+             "enable": bool(ib.get("enable", True)), "limitIp": 0, "totalGB": 0, "expiryTime": 0, "tgId": 0,
+             "subId": secrets.token_hex(8), "comment": LINK + ib["tag"]}
+        self._call("/clients/add", {"client": c, "inboundIds": ids})
+        return self._vless()[ib["tag"]]
+
+    def vless_links(self, inbound_id, label):
+        """[(transport, vless:// link)] for the person's client, one per inbound, in vless_tags order."""
+        tag = self.get(inbound_id).get("tag", "")
+        v = self._vless().get(tag)
+        if not v:
+            return []
+        uid, out = v["client"]["id"], []
+        ibs = {i["tag"]: i for i in self.inbounds()}
+        for t in self.vless_tags:
+            i = ibs.get(t)
+            if not i or t not in v["tags"]:
+                continue
+            st = js(i.get("streamSettings"))
+            rs = st.get("realitySettings") or {}
+            net = st.get("network", "tcp")
+            q = {"type": net, "encryption": "none", "security": "reality", "pbk": rs["settings"]["publicKey"],
+                 "fp": rs["settings"].get("fingerprint", "chrome"), "sni": rs["serverNames"][0],
+                 "sid": rs["shortIds"][0], "spx": "/"}
+            if net == "tcp":
+                q["flow"] = VISION
+            elif net == "xhttp":
+                x = st.get("xhttpSettings") or {}
+                q.update({"path": x.get("path", "/"), "mode": x.get("mode", "auto")})
+            kind = {"tcp": "TCP", "xhttp": "XHTTP"}.get(net, net)
+            out.append((kind, f"vless://{uid}@{self.endpoint_host}:{i['port']}?{urllib.parse.urlencode(q)}"
+                              f"#{urllib.parse.quote(f'{label} · {kind}')}"))
+        return out
 
     # --- handing out ---------------------------------------------------------------------
     def conf(self, ib, email, label=None):

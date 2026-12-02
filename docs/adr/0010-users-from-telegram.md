@@ -86,3 +86,36 @@ dropped silently. `MTU = 1280` in his config fixed it. New users now get `mtu: 1
 inbound and `MTU = 1280` in the .conf (`WG_MTU` in `xui_users.py`); a config sent again for an
 existing inbound carries that inbound's own MTU (1420 for the users moved from wg-easy, which
 work), or 1280 if it has none. Cost: slightly more packets for the same data, too small to notice.
+
+## Amendment 2026-12-03: VLESS links (phase A)
+
+Replaces "VLESS with a subscription stays an optional later addition" in part: direct links now,
+a subscription later. The owner chooses who gets VLESS; WireGuard stays the default.
+
+- **One VLESS client per person and server**, on every user VLESS inbound of the server (Server 1:
+  TCP 8443 and XHTTP 11139; Server 2: TCP 8443). One UUID, one traffic counter, one switch. The
+  list of inbounds comes from Ansible (`xui_inbounds`: every `vless` kind except the relay).
+- **Linked to the person by the client's comment** (`wg:<WireGuard inbound tag>`), so ownership and
+  operators' rights follow the WireGuard inbound, which the bot already checks on every action.
+- **It follows the person:** disable, mark, restore and delete act on the VLESS client too (VLESS
+  first when deleting, so a failed second step leaves no orphan).
+- **Vision on TCP links only.** The panel keeps `xtls-rprx-vision` on the TCP inbound and drops it
+  on XHTTP by itself; XHTTP links carry no flow. Existing clients are not switched to Vision.
+- **Same narrow token:** `/clients/add` (several `inboundIds`), `/clients/update/:email` and
+  `/clients/del/:email` are in the `node-sync` scope (3x-ui 3.11.0 source); `/clients/get` and
+  `/clients/links` are not, so the bot reads `/inbounds/list` and builds the links itself.
+- **`subId` set on every client,** so the subscription (phase B, behind a reverse proxy) needs no
+  re-issue.
+
+Proven 2026-12-03 on the lab entry with the `node-sync` token and a real Xray client: TCP + Vision
+and XHTTP answered; disable cut both within 3 s and enable restored them, live; delete removed the
+client from both inbounds. Code tests: `tests/test_vless.py` (lifecycle against an in-memory
+panel) and `tests/test_roles.py` (forged 🔗 buttons refused). On staging with a phone: link
+imported and connected.
+
+Found on the way: Server 2's WARP account had stopped carrying traffic (at least since 2026-11-28),
+so its 8443 users had no IPv4 for about ten days; staging, restored from Server 2's database,
+shared the same dead account. A new account in the panel and an Xray restart fixed both. The
+error "no known endpoint for peer" seen on both servers belongs to an old WireGuard user inbound,
+not to WARP: only a real-traffic test (the panel's **Real delay**, or a client through 8443 to an
+IP address) shows WARP's state.

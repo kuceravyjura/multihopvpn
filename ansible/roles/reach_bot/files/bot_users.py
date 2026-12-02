@@ -3,18 +3,22 @@
 Owner (the vault's chat id): everything, on every user.
   /menu        ➕ New user · 👥 Users · 📊 Stats · 🔎 Check a site
   Users        everyone, with traffic and devices; per user: 📱 Add device · 🔁 Send config ·
-               ⏸ Disable / ▶️ Enable · 🗑 Delete (asks first); a user an operator marked shows
-               ✅ Confirm delete · ↩️ Restore
+               🔗 VLESS · ⏸ Disable / ▶️ Enable · 🗑 Delete (asks first); a user an operator marked
+               shows ✅ Confirm delete · ↩️ Restore
 Operator (invited, approved by the owner; bot_access):
   /menu        ➕ New user · 👥 My users · 📊 Stats
   My users     only users this operator created and has not marked; per user: 📱 Add device ·
-               🔁 Send config · ⏸ / ▶️ · 🏷 Mark for deletion (disables at once; the owner
+               🔁 Send config · 🔗 VLESS · ⏸ / ▶️ · 🏷 Mark for deletion (disables at once; the owner
                confirms or restores). An operator never deletes.
 
 Ownership and marks live in the panel itself, in the inbound's remark ("Anna #op<chat id>",
 "[del] Anna #op<chat id>"), so they survive restarts and backups and show in the 3x-ui UI.
 Every operator action is checked again against the panel (button data can be forged by a
-modified client), and reported to the owner."""
+modified client), and reported to the owner.
+
+🔗 VLESS: the person's one VLESS client on the server (made on the first press, links resent on
+the next ones), as direct vless:// links + QR codes, one per transport. It follows the person:
+disable, mark, restore and delete act on it too (xui_users.Panel)."""
 import html
 import json
 import re
@@ -105,6 +109,19 @@ class UsersUI:
         self.send_file("sendPhoto", "photo", "qr.png", X.qr_png(conf), chat_id=self.chat,
                        caption="Phone: WireGuard app → + → Scan from QR code.")
 
+    def send_vless(self, panel, u):
+        label = u["name"] or "user"
+        links = panel.vless_links(u["id"], label)
+        if not links:
+            return self.say("No VLESS links for this user.")
+        self.say(f"🔗 <b>{h(label)}</b> · VLESS · {panel.title}\n"
+                 "Apps: v2rayNG, Hiddify, Happ, Streisand. Copy a link and import it from the clipboard, "
+                 "or scan its QR code. Use TCP first; XHTTP when TCP does not connect.")
+        for kind, link in links:
+            self.say(f"<b>{kind}</b>\n<code>{h(link)}</code>")
+            self.send_file("sendPhoto", "photo", "qr.png", X.qr_png(link), chat_id=self.chat,
+                           caption=f"{label} · VLESS {kind} · {panel.title}")
+
     def users(self, key):
         """This chat's users on one panel, with name/operator/marked parsed from the remark."""
         out = []
@@ -194,6 +211,8 @@ class UsersUI:
                     out.append(f"• <b>{h(u['name'])}</b>{h(self.op_label(u['op'])) if self.is_owner else ''}: "
                                f"{gb(u['up'] + u['down'])} ({state})")
                     out += [f"   {h(d.rsplit('-', 1)[-1])}: {gb(u['device_traffic'].get(d, 0))}" for d in u["devices"]]
+                    if u.get("vless"):
+                        out.append(f"   vless: {gb(u['vless']['traffic'])}")
             return self.say("\n".join(out) or "No users yet.", [[("« Menu", "menu")]])
         if cmd == "u":
             key, iid = a[0], int(a[1])
@@ -204,14 +223,29 @@ class UsersUI:
                     f"{gb(u['up'] + u['down'])} total · "
                     f"{'marked for deletion (disabled)' if u['marked'] else ('enabled' if u['enable'] else 'disabled')}\n"
                     f"Devices:\n{devs}")
+            if p.vless_tags:
+                v = u.get("vless")
+                head += f"\nVLESS: {gb(v['traffic']) if v else 'not made yet'}"
             if u["marked"]:
                 return self.say(head, [[("✅ Confirm delete", f"delyes:{key}:{iid}"), ("↩️ Restore", f"restore:{key}:{iid}")],
                                        [("« Users", "users")]])
             last = ("🗑 Delete", f"del:{key}:{iid}") if self.is_owner else ("🏷 Mark for deletion", f"mark:{key}:{iid}")
-            return self.say(head, [[("📱 Add device", f"dev:{key}:{iid}"), ("🔁 Send config", f"send:{key}:{iid}")],
-                                   [("▶️ Enable" if not u["enable"] else "⏸ Disable",
+            vrow = [[("🔗 VLESS", f"vl:{key}:{iid}")]] if p.vless_tags else []
+            return self.say(head, [[("📱 Add device", f"dev:{key}:{iid}"), ("🔁 Send config", f"send:{key}:{iid}")]] + vrow +
+                                  [[("▶️ Enable" if not u["enable"] else "⏸ Disable",
                                      f"{'ena' if not u['enable'] else 'dis'}:{key}:{iid}"), last],
                                    [("« Users", "users")]])
+        if cmd == "vl":
+            key, iid = a[0], int(a[1])
+            u = self.user(key, iid)   # ownership checked against the panel: a forged button stops here
+            p = self.panels[key]
+            if u["marked"] or not p.vless_tags:
+                return self.on_callback(f"u:{key}:{iid}")
+            if not u.get("vless"):
+                p.create_vless(iid, u["name"] or "user")
+                self.say(f"🔗 VLESS made for <b>{h(u['name'])}</b>.")
+                self.tell_owner(f"made VLESS for <b>{h(u['name'])}</b> ({p.title}).")
+            return self.send_vless(p, u)
         if cmd == "dev":
             self.user(a[0], a[1])
             self.state[self.chat] = ("device", a[0], int(a[1]))

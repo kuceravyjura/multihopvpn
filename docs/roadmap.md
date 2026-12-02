@@ -23,7 +23,7 @@ SSH certificates, the acme.sh pin, bot operators, MTU 1280 for WireGuard users.
 
 | | Item | Status |
 |---|---|---|
-| 2.1 | **VLESS from the bot, phase A:** one VLESS client per person on every user VLESS inbound of the server; direct links + QR; follows the person (disable, mark, restore, delete); operators see only their own | next; staging test first |
+| 2.1 | **VLESS from the bot, phase A:** one VLESS client per person on every user VLESS inbound of the server; direct links + QR; follows the person (disable, mark, restore, delete); operators see only their own | done 2026-12-03 (ADR 0010 amendment) |
 | 2.2 | **Phase B: subscription.** One HTTPS link per person listing all their profiles; needs a reverse proxy (nginx) in front of the panel's subscription service | after 2.1 |
 | 2.3 | **Phase C: more protocols,** each an inbound in Ansible, tested in the lab first. Hysteria2 is a candidate (support in 3x-ui still unclear); gRPC is skipped, Xray recommends XHTTP instead | later |
 

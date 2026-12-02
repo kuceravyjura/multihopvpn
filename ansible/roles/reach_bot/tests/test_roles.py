@@ -10,10 +10,14 @@ import bot_users as B, bot_access as A
 
 class Panel:
     title = "Server 1"
-    def __init__(s): s.ibs = {}; s.n = 0
+    vless_tags = ["inbound-8443"]
+    def __init__(s): s.ibs = {}; s.n = 0; s.vl = {}
     def wg_users(s):
         return [{"id": i, "remark": ib["remark"], "port": 20000 + i, "enable": ib["enable"], "up": 10, "down": 5,
-                 "devices": [c["email"] for c in ib["settings"]["clients"]], "device_traffic": {}} for i, ib in s.ibs.items()]
+                 "vless": s.vl.get(i), "devices": [c["email"] for c in ib["settings"]["clients"]], "device_traffic": {}}
+                for i, ib in s.ibs.items()]
+    def create_vless(s, i, name): s.vl[int(i)] = {"traffic": 0, "name": name}
+    def vless_links(s, i, label): return [("TCP", f"vless://uuid@h:8443?type=tcp#{label}")]
     def create_user(s, name, remark=None):
         s.n += 1; c = {"email": f"{name.lower()}-ab12-dev1"}
         s.ibs[s.n] = {"id": s.n, "remark": remark or name, "enable": True, "port": 20000 + s.n, "settings": {"clients": [c]}}
@@ -57,10 +61,22 @@ assert [u["name"] for u in op.users("s1")] == ["Anna"]
 assert len(owner.users("s1")) == 2
 
 # forged callbacks on the owner's user are refused
-for forged in ("send:s1:1", "dis:s1:1", "mark:s1:1", "markyes:s1:1", "dev:s1:1", "u:s1:1"):
+for forged in ("send:s1:1", "dis:s1:1", "mark:s1:1", "markyes:s1:1", "dev:s1:1", "u:s1:1", "vl:s1:1"):
     try: op.on_callback(forged); raise SystemExit(f"FORGED ALLOWED: {forged}")
     except RuntimeError: pass
 assert p.ibs[1]["enable"] and p.ibs[1]["remark"] == "Mama"
+assert 1 not in p.vl, "no VLESS made for the owner's user by a forged button"
+
+# VLESS: the operator makes it for his own user once; links and QR go to him; the owner is told
+sent.clear(); files.clear()
+op.on_callback("vl:s1:2")
+assert p.vl[2]["name"] == "Anna"
+assert any(c == OP and "vless://" in t for c, t in sent) and any(f[0] == OP and f[1] == "qr.png" for f in files)
+assert any(c == OWNER and "made VLESS for <b>Anna</b>" in t for c, t in sent)
+p.vl[2]["traffic"] = 123; op.on_callback("vl:s1:2")
+assert p.vl[2]["traffic"] == 123, "a second press resends, it does not make a new client"
+sent.clear(); op.on_callback("u:s1:2")
+assert any("VLESS: 0 MB" in t for c, t in sent), "the user screen shows the VLESS line"
 # owner-only commands are refused for the operator
 op.on_callback("delyes:s1:2"); op.on_callback("del:s1:2"); op.on_callback("restore:s1:2")
 assert 2 in p.ibs, "operator must never delete"
