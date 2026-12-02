@@ -16,6 +16,10 @@ import subprocess
 import urllib.request
 
 SNIFFING = {"enabled": True, "destOverride": ["http", "tls", "quic"], "metadataOnly": False, "routeOnly": False}
+# Tunnel MTU for new users, on both ends (inbound and .conf). With the default 1420 the outer
+# packets reach 1500 bytes, and on paths with less room (PPPoE, mobile) big ones are dropped
+# silently: text works, photos and downloads over TCP stall (seen 2026-12-02 on Server 2).
+WG_MTU = 1280
 
 
 def wg_keys():
@@ -106,7 +110,7 @@ class Panel:
                   "publicKey": cpub, "allowedIPs": ["10.0.0.2/32"], "keepAlive": 0}
         body = {"up": 0, "down": 0, "total": 0, "remark": remark or name, "enable": True, "expiryTime": 0, "listen": "",
                 "port": port, "protocol": "wireguard", "tag": f"inbound-{port}",
-                "settings": json.dumps({"secretKey": sk, "clients": [client], "noKernelTun": False}),
+                "settings": json.dumps({"secretKey": sk, "clients": [client], "mtu": WG_MTU, "noKernelTun": False}),
                 "streamSettings": "", "sniffing": json.dumps(SNIFFING)}
         ib = self._call("/inbounds/add", body)
         return ib, client
@@ -157,7 +161,7 @@ class Panel:
         s = js(ib["settings"]) if isinstance(ib["settings"], str) else ib["settings"]
         c = next(c for c in s["clients"] if c.get("email") == email)
         lines = ["[Interface]", f"PrivateKey = {c['privateKey']}", f"Address = {', '.join(c['allowedIPs'])}",
-                 f"DNS = {self.dns}", "", f"# {label or ib.get('remark', '')}", "[Peer]", f"PublicKey = {wg_pub(s['secretKey'])}",
+                 f"DNS = {self.dns}", f"MTU = {s.get('mtu') or WG_MTU}", "", f"# {label or ib.get('remark', '')}", "[Peer]", f"PublicKey = {wg_pub(s['secretKey'])}",
                  "AllowedIPs = 0.0.0.0/0, ::/0", f"Endpoint = {self.endpoint_host}:{ib['port']}"]
         if c.get("preSharedKey"):
             lines.append(f"PresharedKey = {c['preSharedKey']}")

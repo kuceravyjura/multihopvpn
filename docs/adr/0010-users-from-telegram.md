@@ -76,3 +76,13 @@ Tested: the role rules with a fake panel, forged buttons included
 tagged remarks, mark and restore, per-device traffic).
 
 Operation: [runbook 13](../runbooks/13-users-from-telegram.md).
+
+## Amendment 2026-12-02: MTU 1280
+
+Replaces "no custom MTU" in the Decision. A friend's phone on Server 2 loaded Telegram text but
+no photos or videos; YouTube (QUIC, smaller packets) worked. With no MTU in the config the client
+used 1420, so the outer packets reached 1500 bytes, and on a path with less room the big ones were
+dropped silently. `MTU = 1280` in his config fixed it. New users now get `mtu: 1280` on their
+inbound and `MTU = 1280` in the .conf (`WG_MTU` in `xui_users.py`); a config sent again for an
+existing inbound carries that inbound's own MTU (1420 for the users moved from wg-easy, which
+work), or 1280 if it has none. Cost: slightly more packets for the same data, too small to notice.
