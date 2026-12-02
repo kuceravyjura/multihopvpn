@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# Remnawave node (ADR 0014). Host networking: Xray's inbounds bind the host's ports directly.
+services:
+  remnanode:
+    image: {{ remnawave_node_image }}
+    container_name: remnanode
+    hostname: remnanode
+    network_mode: host
+    restart: always
+    cap_add: [NET_ADMIN]
+    ulimits:
+      nofile: { soft: 1048576, hard: 1048576 }
+    logging:
+      driver: json-file
+      options: { max-size: 20m, max-file: "3" }
+    environment:
+      - NODE_PORT={{ remnawave_node_port }}
+      - SECRET_KEY={{ _rw_node_secret }}

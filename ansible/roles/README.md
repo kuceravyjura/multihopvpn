@@ -1,6 +1,6 @@
 # Roles
 
-Every role is applied by `site.yml` and is switched on per host or group in the inventory.
+Every role is applied by `site.yml` (the fleet's by `fleet.yml`) and is switched on per host or group in the inventory.
 New roles and upgrades run in the lab first (runbook 15), then go through a pull request.
 
 | Role | Runs on | What it does | Why / how |
@@ -30,5 +30,9 @@ New roles and upgrades run in the lab first (runbook 15), then go through a pull
 | `reach` | servers | Website reachability agent: direct, through users' routing, from abroad | ADR 0007 |
 | `reach_bot` | exit | Telegram bot: `/check`, users and configs | ADR 0007, 0010 |
 | `xui_exporter` | servers | Traffic per user from the panel database (read-only) | ADR 0009 |
+| **Fleet** (`fleet.yml`, ADR 0014) | | | |
+| `docker_host` | fleet | Docker and Compose from Debian's own packages | ADR 0014 |
+| `remnawave_panel` | fleet panel | Remnawave panel (pinned images, secrets made on the host), an API token, then the fleet's structure from the inventory: profiles, squads, relay user, nodes, hosts | ADR 0014 |
+| `remnawave_node` | fleet nodes | Remnawave node agent with Xray; its port open to the panel only | ADR 0014 |
 | **CI** | | | |
 | `gha_runner` | CI runner | Pinned GitHub Actions runner (applied by `ci.yml` inside the runner) | ADR 0012 |

@@ -1,0 +1,155 @@
+---
+# Remnawave panel (ADR 0014 step 3): install, secrets made here and kept here, an API token for
+# automation, then the fleet's structure from the inventory (files/rw_apply.py).
+- name: Panel folder
+  ansible.builtin.file:
+    path: "{{ remnawave_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: State folder
+  ansible.builtin.file:
+    path: "{{ remnawave_state_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# --- secrets: generated on this host on the first run, never replaced ---------------------------
+- name: Panel secrets made once
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, os, secrets
+        p = "{{ remnawave_state_dir }}/remnawave-secrets.json"
+        s = {k: secrets.token_hex(n) for k, n in [("app_secret", 64), ("pg_password", 24),
+             ("metrics_password", 24), ("webhook_secret", 32), ("admin_password", 24)]}
+        with open(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            json.dump(s, f)
+    creates: "{{ remnawave_state_dir }}/remnawave-secrets.json"
+
+- name: Read the secrets
+  ansible.builtin.slurp:
+    src: "{{ remnawave_state_dir }}/remnawave-secrets.json"
+  register: _rw_secrets_raw
+  no_log: true
+  failed_when: _rw_secrets_raw is failed and not ansible_check_mode
+
+- name: Secrets as facts
+  ansible.builtin.set_fact:
+    _rw_secrets: "{{ _rw_secrets_raw.content | b64decode | from_json }}"
+  no_log: true
+  when: _rw_secrets_raw.content is defined
+
+- name: Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ remnawave_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  when: _rw_secrets is defined
+
+- name: Settings (.env)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ remnawave_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: _rw_secrets is defined
+
+- name: Panel running (creates or recreates only what changed)
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: "{{ remnawave_dir }}"
+  register: _rw_up
+  changed_when: _rw_up.stderr is search('Creat|Recreat|Start(ed|ing)')
+  when: _rw_secrets is defined
+
+- name: API answers
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ remnawave_api_port }}/api/auth/status"
+    headers: &rw_proxy
+      X-Forwarded-For: 127.0.0.1
+      X-Forwarded-Proto: https
+  register: _rw_status
+  until: _rw_status.status == 200
+  retries: 40
+  delay: 3
+  check_mode: false
+  when: not ansible_check_mode or _rw_secrets is defined
+
+# --- admin and API token: once ---------------------------------------------------------------
+- name: Is there an API token
+  ansible.builtin.stat:
+    path: "{{ remnawave_state_dir }}/remnawave-api-token"
+  register: _rw_token_file
+
+- name: First admin and the automation token
+  when: not _rw_token_file.stat.exists and not ansible_check_mode
+  block:
+    - name: The panel still accepts a first admin
+      ansible.builtin.assert:
+        that: _rw_status.json.response.isRegisterAllowed
+        fail_msg: >-
+          The panel already has an admin but this host has no API token
+          ({{ remnawave_state_dir }}/remnawave-api-token). Restore it from a backup, or create one in
+          the dashboard (API tokens) and save it there.
+        quiet: true
+
+    - name: Register the admin
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ remnawave_api_port }}/api/auth/register"
+        method: POST
+        headers: *rw_proxy
+        body_format: json
+        body: { username: "{{ remnawave_admin_user }}", password: "Aa1-{{ _rw_secrets.admin_password }}" }
+        status_code: [200, 201]
+      register: _rw_register
+      no_log: true
+
+    # The admin's login token is the dashboard's: the backend accepts it only with the dashboard's
+    # client-type header. It is used once, to make the token every script uses (spike, 2026-12-02).
+    - name: Create the API token
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ remnawave_api_port }}/api/tokens"
+        method: POST
+        headers:
+          X-Forwarded-For: 127.0.0.1
+          X-Forwarded-Proto: https
+          X-Remnawave-Client-Type: browser
+          Authorization: "Bearer {{ _rw_register.json.response.accessToken }}"
+        body_format: json
+        body: { name: homelab-ansible, expiresInDays: 3650 }
+        status_code: [200, 201]
+      register: _rw_token
+      no_log: true
+
+    - name: Keep the API token (root only)
+      ansible.builtin.copy:
+        content: "{{ _rw_token.json.response.token }}\n"
+        dest: "{{ remnawave_state_dir }}/remnawave-api-token"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Admin login for the owner (dashboard over an SSH tunnel)
+      ansible.builtin.copy:
+        content: "{{ {'username': remnawave_admin_user, 'password': 'Aa1-' ~ _rw_secrets.admin_password} | to_nice_json }}\n"
+        dest: "{{ remnawave_state_dir }}/remnawave-admin.json"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+# --- the fleet's structure --------------------------------------------------------------------
+- name: Fleet structure
+  ansible.builtin.include_tasks: structure.yml
+  when: not ansible_check_mode or _rw_token_file.stat.exists

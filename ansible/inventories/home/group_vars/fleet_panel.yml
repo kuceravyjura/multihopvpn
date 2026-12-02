@@ -1,0 +1,6 @@
+---
+# The panel's API and metrics listen on 127.0.0.1 only; nothing public on the panel yet.
+remnawave_test_user: fleet-test     # the lab's client test uses this user's subscription
+
+# Nothing public on the panel (yet): its API and metrics are on 127.0.0.1, SSH on the LAN.
+firewall_no_public_ports: true

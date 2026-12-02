@@ -1,0 +1,6 @@
+---
+# Remnawave node agent with Xray (ADR 0014 step 3), pinned as proven by the spike.
+remnawave_node_image: remnawave/node:3.4.6
+remnawave_node_dir: /opt/remnanode
+remnawave_node_port: 2222          # the agent listens on every address; the firewall keeps it to the panel
+remnawave_node_rekey: false       # true: take a fresh key from the panel instead of keeping the node's

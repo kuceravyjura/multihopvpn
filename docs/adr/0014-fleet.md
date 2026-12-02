@@ -146,6 +146,11 @@ servers** in the CI plan job, as in ADR 0013.
    digest, agent API on `wg-mgmt` only, firewall). Nodes and their Xray profiles are registered
    through the panel's API from the inventory, so the panel's structure is code, as ADR 0011 did
    for 3x-ui. Users stay the panel's (and later a bot's), as today.
+   - **Done 2026-12-02** ([runbook 18](../runbooks/18-fleet-lab.md)): `fleet.yml` with roles
+     `remnawave_panel`, `remnawave_node`, `docker_host`. From four empty VMs: build 20 min 49 s,
+     second run only SSH hardening, `--check` 0 changes, client 5/5 from the subscription; agent
+     and relay ports closed to everyone but the panel and the entries. Left for later: the public
+     subscription page behind nginx with a certificate.
 4. **Access: WireGuard plus short-lived SSH certificates.**
    - `wg-mgmt` across the fleet, hub on the control node, addresses from each node's index, keys
      generated per node and kept in the vault.

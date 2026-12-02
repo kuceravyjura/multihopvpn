@@ -1,0 +1,78 @@
+# {{ ansible_managed }}
+# Remnawave panel (ADR 0014). From remnawave/backend's docker-compose-prod.yml, images pinned.
+x-common: &common
+  ulimits:
+    nofile: { soft: 1048576, hard: 1048576 }
+  restart: always
+  networks: [remnawave-network]
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "3" }
+
+services:
+  remnawave:
+    image: {{ remnawave_backend_image }}
+    container_name: remnawave
+    hostname: remnawave
+    <<: [*common, *logging]
+    env_file: .env
+    volumes:
+      - valkey-socket:/var/run/valkey
+    ports:
+      - 127.0.0.1:{{ remnawave_api_port }}:3000
+      - 127.0.0.1:{{ remnawave_metrics_port }}:3001
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:3001/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      remnawave-db: { condition: service_healthy }
+      remnawave-redis: { condition: service_healthy }
+
+  remnawave-db:
+    image: {{ remnawave_postgres_image }}
+    container_name: remnawave-db
+    hostname: remnawave-db
+    shm_size: 256mb
+    <<: [*common, *logging]
+    env_file: .env
+    environment:
+      - TZ=UTC
+    volumes:
+      - remnawave-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 3s
+      timeout: 10s
+      retries: 3
+
+  remnawave-redis:
+    image: {{ remnawave_valkey_image }}
+    container_name: remnawave-redis
+    hostname: remnawave-redis
+    <<: [*common, *logging]
+    volumes:
+      - valkey-socket:/var/run/valkey
+    command: >
+      valkey-server --save "" --appendonly no --maxmemory-policy noeviction --loglevel warning
+      --unixsocket /var/run/valkey/valkey.sock --unixsocketperm 777 --port 0
+    healthcheck:
+      test: ['CMD', 'valkey-cli', '-s', '/var/run/valkey/valkey.sock', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 3
+
+networks:
+  remnawave-network:
+    name: remnawave-network
+    driver: bridge
+
+volumes:
+  remnawave-db-data:
+    name: remnawave-db-data
+  valkey-socket:
+    name: valkey-socket

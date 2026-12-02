@@ -60,7 +60,7 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
 - **Checked, not assumed.** Agents test sites directly from the entry's country, through the users'
   own routing and from abroad; an alert fires when users can't open a site that the exit can
   ([ADR 0007](docs/adr/0007-reachability-checker.md)).
-- **Written down.** 13 architecture decisions, 18 runbooks, 3 postmortems.
+- **Written down.** 14 architecture decisions, 19 runbooks, 3 postmortems.
 
 ## Engineering practices
 
@@ -68,13 +68,13 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
 |---|---|
 | Linux administration and hardening | an [audit](docs/inventory/README.md) of two hand-built servers before any code touched them; key-only SSH, `ops` with sudo, unattended upgrades ([test log](docs/tests/2026-11-22-first-ansible-runs.md)) |
 | Network security | default-deny nftables with a dead-man switch ([ADR 0002](docs/adr/0002-firewall-own-nftables-table.md), [runbook 02](docs/runbooks/02-firewall-change.md)); admin access only over a WireGuard management network ([ADR 0001](docs/adr/0001-management-overlay.md)) |
-| Infrastructure as code | 22 Ansible roles, idempotent (a second run changes nothing), lint in CI ([roles](ansible/roles/README.md)) |
+| Infrastructure as code | 25 Ansible roles, idempotent (a second run changes nothing), lint in CI ([roles](ansible/roles/README.md)) |
 | CI/CD | plan on pull request, deploy after approval with health checks, secrets kept off public logs ([ADR 0012](docs/adr/0012-ci-runner.md), [runbook 16](docs/runbooks/16-ci-runner.md)) |
 | Monitoring and alerting | Prometheus, Alertmanager, blackbox probes in both directions, a watcher for the watcher ([ADR 0005](docs/adr/0005-monitoring-placement.md), [runbook 07](docs/runbooks/07-monitoring.md)) |
 | Backup and disaster recovery | nightly backups, encrypted off-site kit, a monthly restore drill ([runbook 08](docs/runbooks/08-recovery-kit.md), [runbook 09](docs/runbooks/09-recover-from-zero.md)) |
 | Incident response | three blameless postmortems with root causes and closed action items ([postmortems](docs/postmortems/)) |
 | DNS and TLS | AdGuard Home over DoH/DoT/DoQ, Let's Encrypt for domains and IP addresses, renewals without daytime restarts ([runbook 17](docs/runbooks/17-certificates.md)) |
-| Planning and documentation | 13 ADRs, 18 runbooks, a [roadmap](docs/roadmap.md) with what changed and why |
+| Planning and documentation | 14 ADRs, 19 runbooks, a [roadmap](docs/roadmap.md) with what changed and why |
 
 ## How traffic flows
 
@@ -193,6 +193,7 @@ The defaults are set for Russia. For another country, change these in your inven
 | Path | Contents |
 |---|---|
 | `ansible/site.yml` | Everything, both servers and the home control node |
+| `ansible/fleet.yml` | The fleet lab: a Remnawave panel with entry and exit nodes ([ADR 0014](docs/adr/0014-fleet.md), [runbook 18](docs/runbooks/18-fleet-lab.md)) |
 | `ansible/setup.yml` | The generator: a new setup's inventory and vault from two addresses |
 | `ansible/group_vars/all/` | The shared design: the chain, the management tunnel, certificate paths |
 | `ansible/inventories/<name>/` | One setup each: hosts, settings, encrypted vault (this repository's: `home`) |

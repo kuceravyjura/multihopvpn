@@ -1,0 +1,30 @@
+---
+# The fleet (ADR 0014): a Remnawave panel and its entry and exit nodes. Lab only for now.
+#   New VMs:  ansible-playbook fleet.yml -e ansible_user=root -e ssh_permit_root_login=prohibit-password
+#   Again:    ansible-playbook fleet.yml            (as ops; only closes root's login)
+- name: Fleet base (every host)
+  hosts: fleet
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: hardening
+      tags: [hardening]
+    - role: firewall
+      tags: [firewall]
+    - role: docker_host
+      tags: [docker]
+
+- name: Fleet panel and its structure
+  hosts: fleet_panel
+  become: true
+  roles:
+    - role: remnawave_panel
+      tags: [remnawave_panel]
+
+- name: Fleet nodes
+  hosts: fleet_entry:fleet_exit
+  become: true
+  roles:
+    - role: remnawave_node
+      tags: [remnawave_node]
