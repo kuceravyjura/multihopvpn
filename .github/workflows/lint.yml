@@ -45,7 +45,21 @@ jobs:
       - name: No inventory overrides the design from its group_vars/all (ignored by Ansible)
         run: python3 scripts/check-inventory-all.py
 
+      - name: Telegram bot role and security rules (fake panel, no network)
+        run: python3 ansible/roles/reach_bot/tests/test_roles.py
+
+      # Collections from the cache when ansible/requirements.yml is unchanged: a Galaxy outage
+      # (a 502 failed lint on 2026-12-02) then cannot fail the job. A change to the file installs
+      # anew and saves a new cache.
+      - name: Collections cache
+        id: collections
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ansible/collections   # ansible.cfg: collections_path = collections
+          key: collections-${{ hashFiles('ansible/requirements.yml') }}
+
       - name: Install collections
+        if: steps.collections.outputs.cache-hit != 'true'
         working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yml
 
