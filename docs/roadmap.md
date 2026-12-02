@@ -34,7 +34,7 @@ and roadmap items A–F done; G (extras) not started.
 | G | Extras: a page for users' own traffic, central logs (Loki), single sign-on, VMs from Packer or Terraform | not started |
 | H | A fleet: N entries and M exits on Remnawave, failover tested in the lab | lab done 2026-12-02 (`scripts/fleet-build.sh` passes); cloud module open ([ADR 0014](adr/0014-fleet.md)) |
 
-Options written up but not built: [mobile whitelist blocks](whitelist-bypass-options.md).
+Options written up but not built: [mobile whitelist blocks](research/whitelist-bypass-options.md).
 
 ## Where the plan changed, and why
 

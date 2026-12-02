@@ -1,12 +1,10 @@
 # ADR 0013: one-command setup for a new owner
 
-**Status:** accepted 2026-12-01; **goal reached 2026-12-01** (PRs #2–#6): `lab-build` with setup
-`fresh` turns two empty VMs into a working chain with the generator alone, none of the owner's
-data, and a real client passes (roadmap E, the part after milestone 1). Revised before
-acceptance: the generator is a playbook, a private settings repository is a later option, and the
-design left the group-specific playbook files. Corrected during step 1 (same day): design that
-other hosts read lives in playbook-level `group_vars/all/`, not in role defaults (see "Where the
-design lives").
+**Status:** accepted 2026-12-01; goal reached the same day (PRs #2–#6): `lab-build` with setup
+`fresh` turns two empty VMs into a working chain from the generator alone, none of the owner's
+data, and a real client passes. How it was built, step by step, and the survey of what moved out
+of the design: [the plan](../archive/plans/one-command-setup.md) (moved there from this record
+2026-12-02; the decision below is unchanged).
 
 ## Context
 
@@ -119,7 +117,7 @@ checked by the CI plan job: 0 changes on both servers):
      names, so it holds only values the design does not set (SSH keys, connection settings).
    - Everything else moves to `ansible/inventories/home/`: the hosts file, the 7 host_vars, the
      vault, the lab's settings, and small group files that say which hosts are the entry and the
-     exit (`xui_role`) plus the owner's values from the appendix (SSH keys, panel ports, historic
+     exit (`xui_role`) plus the owner's values from the plan's appendix (SSH keys, panel ports, historic
      names). Connection settings (`ansible_user`) are inventory settings and move there too.
    - `ansible.cfg` points at `inventories/home`, so existing commands keep working unchanged.
 2. **Certificates from code** (new role, both servers), always from a public CA:
@@ -186,76 +184,3 @@ Not in scope: other operating systems than Debian 13, more than one entry or exi
   design, so inventories set design values per group or host only when they mean to; issuing needs port 80 reachable on both servers (the
   firewall role opens it when the certificate role is on); generated secrets must never land in git (the lint workflow's
   `scripts/check-vault-encrypted.sh` already fails on any unencrypted `vault.yml`, wherever it is).
-
-## Appendix: what moves out of the design (surveyed 2026-12-01)
-
-Step 1 moves every value below **unchanged** into `inventories/home/`, so both servers see 0
-changes. Where the design needs a value for a new setup, the right-hand column says what the role
-default becomes (steps 2 to 4). Everything under "stays design" stays shared: in
-`ansible/group_vars/all/` where other hosts read it, otherwise in role defaults.
-
-### 1. Whole files that move to `inventories/home/`
-
-| Now | What it holds |
-|---|---|
-| `inventory/hosts.yml` | the owner's hosts (`s1-msk`, `s2-lt`, `vm-staging`, `vm-entry`, `vm-exit`, `vm-ctl`, `win-home`) and their groups (`vps`, `staging`, `lab`, `home`, `wg_external`, `wg_mgmt`); `xray_entry` / `xray_exit` / `edge` membership |
-| `host_vars/*.yml` (7 files) | everything per host: tunnel addresses and public keys, firewall ports, which roles are on, monitoring probes, history (below) |
-| `group_vars/all/vault.yml` | all 12 secrets: both public IPs, both domains, tunnel private keys, Telegram bot token and chat id, ntfy topic, both bot API tokens for 3x-ui, Grafana password, the relay list |
-| `group_vars/lab.yml` | the lab's own settings (its LAN is the management network, no dead-man switch, WARP test) |
-
-The lab moves with the rest: its addresses are the owner's LAN. A new owner's lab, if any, is their
-own inventory; CI's `fresh` build makes a throwaway one.
-
-### 2. Personal values inside shared files
-
-| File, setting | Owner's value | New setup gets |
-|---|---|---|
-| `group_vars/all/main.yml`, `admin_ssh_public_keys` | the PC's key and the CI runner's key | the generator writes the owner's key |
-| `group_vars/xray_entry.yml`, `xui_relay_domains` | the hand-made relay list (vault) | empty by default (the block list still relays) |
-| same, `xui_relay_tag` | `xhttptest-rurelay` (historic name) | `relay` (already the role default) |
-| same, `xui_dns_client_id` | `srv1-moscow` | `entry` |
-| same, `xui_panel_port` | 6902 | a random port, generated once |
-| `group_vars/xray_exit.yml`, `relay_client` | `rurelay` | `relay` |
-| same, `xui_panel_port` | 6903 | a random port, generated once |
-| `roles/adguard/defaults`, `adguard_client_ids` | `[srv1-moscow]` | derived from the entry's `xui_dns_client_id` |
-| `roles/recovery_kit/defaults`, `kit_drive_folder` | `homelab-recovery-kit-2` | the kit is optional (off unless set) |
-| `roles/gha_runner/defaults`, `gha_runner_repo_url` | this repository | the owner's fork (CI is optional) |
-
-### 3. The owner's host names written into design code
-
-These work only because the servers are called `s1-msk` and `s2-lt`. They change to "the host in
-group `xray_entry` / `xray_exit`" (the owner's names stay, so metrics and dashboards keep theirs):
-
-- `roles/monitoring/files/homelab-rules.yml`: the "blocked in Russia" alerts name `s1-msk` / `s2-lt`
-  in their expressions (becomes a template);
-- `roles/grafana/files/dashboards/homelab-overview.json`: panels filter on both names and on the
-  relay client `rurelay`;
-- `roles/grafana/defaults`: Prometheus at `hostvars['s2-lt']`;
-- `roles/reach_bot/defaults` and `files/homelab-reach-bot.py`: the two servers by name, their
-  domains and API tokens from the vault;
-- `.github/workflows/plan.yml`, `deploy.yml`, `ansible/access.yml`: the host list.
-
-### 4. History that stays the owner's only (never a default)
-
-Server 1's 13 hand-picked WireGuard UDP ports; Server 2's port 51820 (former wg-easy users), its
-list of disabled services and removed Docker packages, and the extra relay name `www.ya.ru` (3 old
-clients, on hold); `zram_enabled: false` on Server 1; `vm-staging` (a restored copy of Server 2)
-as a whole. A new setup gets the design instead: one UDP range for bot-made users, nothing to
-remove, zram on the 512 MB entry.
-
-### 5. Owner's tooling outside Ansible (unchanged in step 1)
-
-The CI and backup scripts name the owner's addresses and repository: `lab-build.yml`,
-`scripts/lab-client-test.sh` and `homelab-vms/lab-vm-init.sh` (lab addresses);
-`scripts/ci-bootstrap.sh`, `scripts/ci-health.py`, `scripts/Backup-Vps.ps1` (tunnel addresses);
-the repository guard in the workflows and `scripts/Stop-Ci.ps1`. The generator needs none of them;
-they read the inventory later if a second owner wants CI too.
-
-### Stays design (shared, for every setup)
-
-The chain's shape and its defaults: the entry in Russia with Reality on 8443 (TCP) and an XHTTP
-port, camouflaged as a popular Russian site; the exit with the relay inbound (camouflaged as its
-own decoy site) and 8443 through WARP; Russia's block list plus Facebook/Telegram addresses
-relayed; DNS through the exit's AdGuard with a public fallback; the reachability site list; the
-admin user `ops`; the management tunnel's port and prefix; the firewall's management-only panel
-ports and the dead-man switch.

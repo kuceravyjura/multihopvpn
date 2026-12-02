@@ -1,0 +1,15 @@
+# gitleaks (secret scan in the lint workflow and the pre-commit hook): the default rules, plus
+# what is known not to be a secret here.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Encrypted vault files and public keys"
+paths = [
+  # ansible-vault ciphertext: random-looking by design, unreadable without the vault password
+  '''(^|/)vault\.yml$''',
+]
+regexes = [
+  # SSH and WireGuard public keys are meant to be shared
+  '''ssh-ed25519 AAAA[0-9A-Za-z+/]+''',
+]
