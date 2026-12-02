@@ -1,0 +1,5 @@
+# Tools for the lint workflow, pinned (Dependabot proposes updates). Same versions as the
+# owner's WSL, so a local ansible-lint run gives the same answer as CI.
+ansible-core==2.21.6
+ansible-lint==26.11.0
+yamllint==1.38.0

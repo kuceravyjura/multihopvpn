@@ -1,0 +1,23 @@
+---
+# Update PRs for pinned versions (lint and plan test them; nothing merges by itself).
+# Actions are pinned to a commit SHA with the version as a comment: Dependabot updates both.
+# Docker images and the 3x-ui / acme.sh pins in role defaults are not covered (Dependabot has no
+# rule for them); they are bumped by hand through the lab, as before.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: monthly
+    groups:
+      lint-tools:
+        patterns: ["*"]

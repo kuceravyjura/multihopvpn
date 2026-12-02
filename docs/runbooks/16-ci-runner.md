@@ -1,7 +1,7 @@
 # Runbook 16: the CI runner (homelab-ci) and the CI workflows
 
 **What:** a self-hosted GitHub Actions runner in its own WSL distro `homelab-ci` (ADR 0012,
-option A; other options: `docs/ci-runner-options.md`). Off unless switched on. It runs:
+option A; other options: `docs/research/ci-runner-options.md`). Off unless switched on. It runs:
 
 | Workflow | When | What |
 |---|---|---|

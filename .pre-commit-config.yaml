@@ -1,0 +1,24 @@
+---
+# The same checks as CI, before a commit leaves the PC. Once per clone:
+#   pipx install pre-commit && pre-commit install
+# Then every `git commit` runs them on the changed files; `pre-commit run --all-files` runs all.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: vault-encrypted
+        name: vault files are encrypted
+        entry: bash scripts/check-vault-encrypted.sh
+        language: system
+        pass_filenames: false
+        files: (^|/)vault\.yml$
+
+      - id: yamllint
+        name: yamllint
+        entry: yamllint
+        language: system
+        types: [yaml]

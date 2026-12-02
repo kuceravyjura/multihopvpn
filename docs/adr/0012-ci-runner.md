@@ -20,7 +20,7 @@ Constraints:
   is not to use self-hosted runners with public repositories unless this is closed off.
 - **The PC's resources stay the owner's.** CI must cost nothing while it is not wanted.
 
-Options (pros and cons of each: `docs/ci-runner-options.md`): A. a separate WSL distro,
+Options (pros and cons of each: [`docs/research/ci-runner-options.md`](../research/ci-runner-options.md)): A. a separate WSL distro,
 B. a Hyper-V VM, C. a Linux PC (container or VM), D. a second computer at home, E. a remote VPS.
 Not an option: the existing WSL distro (a job could read the desktop's keys, vault password and
 all Windows drives), or Server 1 / Server 2 themselves (one breach would become two).

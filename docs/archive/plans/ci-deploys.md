@@ -1,8 +1,8 @@
 # Plan: CI deploys from a home runner (roadmap F, ADR 0012)
 
 **Status: done 2026-12-01** with option **A (a separate WSL distro)**, including the from-zero
-lab build. Options and their trade-offs: [ci-runner-options.md](../ci-runner-options.md).
-Operation: [runbook 16](../runbooks/16-ci-runner.md).
+lab build. Options and their trade-offs: [ci-runner-options.md](../../research/ci-runner-options.md).
+Operation: [runbook 16](../../runbooks/16-ci-runner.md).
 
 Steps marked **owner** need a person: administrator rights, GitHub settings, or typing a token or
 the vault password. Everything else is scripted.
