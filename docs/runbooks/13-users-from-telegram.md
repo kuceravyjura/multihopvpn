@@ -21,6 +21,27 @@ WireGuard app (+ → Scan from QR code).
 Nothing restarts: 3x-ui applies these changes live. Tested on staging (2026-11-24): adding and
 removing a device rewrites only that person's inbound; Xray's process stayed the same throughout.
 
+## Operators (someone else creates users)
+
+Who an operator is and why: [ADR 0010](../adr/0010-users-from-telegram.md#extension-2026-12-02-operators).
+
+| You send | What happens |
+|---|---|
+| `/invite` | a one-time link, valid 24 h; send it to the person |
+| (they open it) | you get "🔔 … asks for operator access" with ✅ Approve / ❌ Reject |
+| `/operators` | operators (🚫 Revoke) and waiting requests (✅ / ❌) |
+
+What the operator gets after `/menu`: ➕ New user · 👥 My users · 📊 Stats, for **his** users
+only; per user 📱 Add device · 🔁 Send config · ⏸ / ▶️ · 🏷 Mark for deletion. You get a message
+for each of his actions. A marked user is disabled at once; you answer the message (or open it in
+👥 Users) with ✅ Confirm delete or ↩️ Restore.
+
+In the 3x-ui panel, his users show as `Name #op<his chat id>`, marked ones as `[del] Name #op…`.
+Keep those tags when you edit a remark by hand, or the bot stops treating the user as his.
+
+Revoking an operator keeps his users (they are yours from then on, still tagged). A leaked invite
+link is harmless once used or expired, and an unexpected request is simply ❌.
+
 ## Setup (done 2026-11-24)
 
 1. Tokens, one per server, scope `node-sync`, straight into the vault:

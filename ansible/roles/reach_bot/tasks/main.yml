@@ -25,7 +25,7 @@
     owner: root
     group: root
     mode: "0644"
-  loop: [xui_users.py, bot_users.py]
+  loop: [xui_users.py, bot_users.py, bot_access.py]
   notify: Restart homelab-reach-bot
 
 # The panels' port and secret path live in their databases, not in the vault: read them here,

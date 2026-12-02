@@ -10,8 +10,14 @@
 /check also says whether the site is on Russia's block lists (runetfreedom: ru-blocked =
 antifilter community + re:filter; ru-blocked-all = everything known, incl. the registry),
 downloaded every 12 hours into the service's state directory.
-Answers only the owner's chat. Config /etc/homelab-reach-bot.json, secrets in
-/etc/homelab-reach-bot.env (BOT_TOKEN, CHAT_ID). Long polling: no open port."""
+  /invite         a one-time link (24 h) for a new operator; the owner approves the request
+  /operators      operators and pending requests, with Revoke / Approve / Reject
+
+The owner (CHAT_ID) has everything. Operators (bot_access: invited, then approved by the owner)
+get only the users screens, for the users they created (bot_users). Everyone else gets no reply
+at all. Config /etc/homelab-reach-bot.json, secrets in /etc/homelab-reach-bot.env (BOT_TOKEN,
+CHAT_ID). Long polling: no open port."""
+import html
 import json
 import os
 import socket
@@ -68,11 +74,10 @@ def send_file(method, field, filename, data, **params):
         return json.load(r)
 
 
-def make_users_ui():
-    """The users screens, if panels are configured (tokens in the environment)."""
+def make_panels():
+    """The panels for the users screens (those with a token in the environment)."""
     if not CFG.get("panels"):
-        return None
-    import bot_users
+        return {}
     import xui_users
     panels = {}
     for p in CFG["panels"]:
@@ -80,11 +85,15 @@ def make_users_ui():
         if tok:
             panels[p["key"]] = xui_users.Panel(p["key"], p["title"], p["base"], tok, p["endpoint_host"],
                                                 int(p["port_lo"]), int(p["port_hi"]))
-    return bot_users.UsersUI(tg, send_file, CHAT, panels) if panels else None
+    return panels
 
 
-def say(text):
-    tg("sendMessage", chat_id=CHAT, text=text, parse_mode="HTML", disable_web_page_preview="true")
+def say(text, chat=None, buttons=None):
+    p = {"chat_id": chat or CHAT, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}
+    if buttons:
+        p["reply_markup"] = json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row]
+                                                             for row in buttons]})
+    tg("sendMessage", **p)
 
 
 def refresh_lists():
@@ -197,7 +206,43 @@ def sites():
 
 HELP = ("/menu: users and checks (buttons)\n"
         "/check <site>: test it now from Moscow, for Server 1's users, and from Lithuania\n"
-        "/sites: the watched list\n/help: this text")
+        "/sites: the watched list\n"
+        "/invite: a one-time link for a new operator (24 h)\n/operators: operators and requests\n"
+        "/help: this text")
+
+
+def who(user):
+    name = " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x) or "someone"
+    return {"name": name[:40], "username": user.get("username")}
+
+
+def operators_screen(access):
+    rows, lines = [], []
+    for cid, p in access.operators.items():
+        lines.append(f"👤 <b>{html.escape(p['name'])}</b>" + (f" (@{html.escape(p['username'])})" if p.get("username") else "") + f", id {cid}")
+        rows.append([(f"🚫 Revoke {p['name'][:20]}", f"acc:rev:{cid}")])
+    for cid, p in access.pending.items():
+        lines.append(f"⏳ <b>{html.escape(p['name'])}</b>" + (f" (@{html.escape(p['username'])})" if p.get("username") else "") + f", id {cid}: waiting")
+        rows.append([(f"✅ Approve {p['name'][:16]}", f"acc:ok:{cid}"), ("❌ Reject", f"acc:no:{cid}")])
+    say("\n".join(lines) or "No operators yet. /invite makes a link.", buttons=rows or None)
+
+
+def on_access(access, action, cid):
+    """The owner's answers to join requests, and revocations."""
+    if action == "ok":
+        p = access.approve(cid)
+        if p:
+            say(f"✅ <b>{html.escape(p['name'])}</b> is now an operator.")
+            say("✅ Access granted. Send /menu to create VPN profiles.", chat=cid)
+        else:
+            say("That request is gone (already answered?).")
+    elif action == "no":
+        p = access.reject(cid)
+        say(f"❌ Request from <b>{html.escape(p['name'])}</b> rejected." if p else "That request is gone (already answered?).")
+    elif action == "rev":
+        p = access.revoke(cid)
+        say(f"🚫 <b>{html.escape(p['name'])}</b> is no longer an operator. Their users stay; they are yours now to manage."
+            if p else "Not an operator.")
 
 
 def handle(text):
@@ -211,14 +256,30 @@ def handle(text):
 
 
 def main():
+    import bot_access
+    import bot_users
     threading.Thread(target=refresh_lists, daemon=True).start()
-    ui = make_users_ui()
+    panels = make_panels()
+    access = bot_access.Access(os.path.join(STATE, "operators.json"))
+    screens = {}
+
+    def ui(chat):
+        """The users screens for this chat in its current role, or None (no role, or no panels)."""
+        role = "owner" if chat == CHAT else ("operator" if access.is_operator(chat) else None)
+        if not role or not panels:
+            screens.pop(chat, None)
+            return None
+        if chat not in screens or screens[chat].role != role:
+            screens[chat] = bot_users.UsersUI(tg, send_file, chat, panels, role, CHAT, access)
+        return screens[chat]
+
     try:
+        me = tg("getMe")["result"]["username"]
         tg("setMyCommands", commands=json.dumps([{"command": "menu", "description": "users and checks"},
                                                  {"command": "check", "description": "test a site now"},
                                                  {"command": "sites", "description": "watched list"}]))
     except Exception:
-        pass
+        me = None
     offset = 0
     while True:
         try:
@@ -227,28 +288,67 @@ def main():
                 offset = u["update_id"] + 1
                 cq = u.get("callback_query")
                 if cq:
-                    if str((cq.get("message") or {}).get("chat", {}).get("id")) != CHAT:
-                        continue
+                    chat = str((cq.get("message") or {}).get("chat", {}).get("id"))
+                    screen = ui(chat)
+                    if chat != CHAT and screen is None:
+                        continue                      # strangers get nothing, not even an answer
                     try:
                         tg("answerCallbackQuery", callback_query_id=cq["id"])
-                        if ui:
-                            ui.on_callback(cq.get("data", ""))
+                        data = cq.get("data", "")
+                        if chat == CHAT and data.startswith("acc:"):
+                            _, action, cid = data.split(":")
+                            on_access(access, action, cid)
+                        elif screen:
+                            screen.on_callback(data)
                     except Exception as e:
-                        say(f"Error: {str(e)[:300]}")
+                        say(f"Error: {str(e)[:300]}", chat=chat)
                     continue
                 msg = u.get("message") or {}
-                if str(msg.get("chat", {}).get("id")) != CHAT or "text" not in msg:
+                chat = str(msg.get("chat", {}).get("id"))
+                if "text" not in msg or msg.get("chat", {}).get("type") != "private":
                     continue
                 text = msg["text"]
+                cmd = text.split()[0].split("@")[0].lower() if text.strip() else ""
                 try:
-                    if ui and text.split("@")[0].lower() in ("/menu", "/start"):
-                        ui.menu()
-                    elif ui and ui.pending() and not text.startswith("/"):
-                        ui.on_text(text)
-                    else:
-                        say(handle(text))
+                    if chat == CHAT:
+                        screen = ui(chat)
+                        if cmd == "/invite":
+                            code = access.new_invite()
+                            say(f"One-time link, valid 24 h:\nhttps://t.me/{me}?start={code}\n\n"
+                                "Send it to the person. When they open it, you get a request to approve."
+                                if me else "Could not read the bot's name; try again later.")
+                        elif cmd == "/operators":
+                            operators_screen(access)
+                        elif screen and cmd in ("/menu", "/start"):
+                            screen.menu()
+                        elif screen and screen.pending() and not text.startswith("/"):
+                            screen.on_text(text)
+                        else:
+                            say(handle(text))
+                    elif access.is_operator(chat):
+                        screen = ui(chat)
+                        if screen and screen.pending() and not text.startswith("/"):
+                            screen.on_text(text)
+                        elif screen:
+                            screen.menu()
+                    elif cmd == "/start" and len(text.split()) == 2:
+                        if access.use_invite(text.split()[1], chat, who(msg.get("from") or {})):
+                            say("Request sent. You will get a message when it is approved.", chat=chat)
+                            p = access.pending[chat]
+                            try:
+                                say(f"🔔 <b>{html.escape(p['name'])}</b>"
+                                    + (f" (@{html.escape(p['username'])})" if p.get("username") else "")
+                                    + f", id {chat}, opened your invite and asks for operator access.",
+                                    buttons=[[("✅ Approve", f"acc:ok:{chat}"), ("❌ Reject", f"acc:no:{chat}")]])
+                            except Exception as e:
+                                print(f"join request {chat}: telling the owner failed: {e}", flush=True)
+                    # anyone else: no reply at all
                 except Exception as e:
-                    say(f"Error: {str(e)[:300]}")
+                    # Errors go only to the owner and operators; a stranger never hears from the bot.
+                    if chat == CHAT or access.is_operator(chat):
+                        say(f"Error: {str(e)[:300]}", chat=chat)
+                    else:
+                        print(f"message from {chat}: {e}", flush=True)
         except Exception:
             time.sleep(10)
 
