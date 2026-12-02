@@ -1,6 +1,6 @@
 # Runbook 18: the fleet lab (Remnawave, ADR 0014)
 
-**Result:** four empty Debian 13 VMs become a Remnawave fleet in one run: a panel, an entry node
+**Result:** five empty Debian 13 VMs become a Remnawave fleet in one run: a panel, two entry nodes
 and two exit nodes, the entry relaying to the exits through a balancer, and a test user whose
 subscription carries a real client through both hops. Lab only; production stays on 3x-ui
 (runbook 15).
@@ -8,12 +8,14 @@ subscription carries a real client through both hops. Lab only; production stays
 | VM | Group | Size | Address | Runs |
 |---|---|---|---|---|
 | `fleet-panel` | `fleet_panel` | 2 vCPU, 2 GB | 192.168.0.80 | Remnawave panel (backend, PostgreSQL, Valkey) |
-| `fleet-entry1` | `fleet_entry` | 1 vCPU, 1 GB | 192.168.0.81 | node: users connect here (Reality, 443) |
+| `fleet-entry1`, `fleet-entry2` | `fleet_entry` | 1 vCPU, 1 GB each | .81, .84 | node: users connect here (Reality, 443) |
 | `fleet-exit1`, `fleet-exit2` | `fleet_exit` | 1 vCPU, 1 GB each | .82, .83 | node: the relay's other end (8443) |
 
-(`homelab-vms/fleet-lab.psd1`, inventory group `fleet` in `inventories/home`.) About 5 GB of the
+(`homelab-vms/fleet-lab.psd1`, inventory group `fleet` in `inventories/home`.) About 6 GB of the
 PC's memory while running. Management addresses: the panel 10.98.0.1, entries 10.98.0.1x, exits
 10.98.0.2x, the controller (WSL) 10.98.0.2.
+
+**One command for all of it, with failover tests: `scripts/fleet-build.sh` (section 5).**
 
 ## 0. Once: keys and the controller
 
@@ -105,6 +107,28 @@ nginx front with a certificate is the next step for a public subscription page).
 .\homelab-vms\New-LabFleet.ps1 -Fleet .\homelab-vms\fleet-lab.psd1 -Remove
 ```
 
+## 5. The whole proof: fleet-build
+
+```bash
+scripts/fleet-build.sh            # ~45 min; --keep leaves the VMs running
+```
+From the owner's WSL (it drives Hyper-V through `powershell.exe`). Stops at the first failed step
+and prints a summary; full logs in `~/fleet-logs/build-<time>/`.
+
+1. VMs from zero; a fresh 8-hour certificate if the current one has less than 2 hours left.
+2. Ansible: bootstrap, the run that closes LAN SSH, then a run that must change nothing.
+3. Port scan from the LAN: only 443 on the entries.
+4. A client through every entry, from the subscription only.
+5. **Exit failure:** `fleet-exit1` powered off; after 30 s every entry still gets through.
+6. **Entry blocked:** `fleet-entry2` destroyed and rebuilt at a new address (.85). Only that host
+   is bootstrapped (`fleet_bootstrap: true` as a host var from an extra inventory file; the rest
+   run over the tunnel). The subscription then names .85, not .84, and a client gets through.
+7. All VMs removed.
+
+Replacing a real blocked entry is the same as step 6: new server, its new address in the
+inventory, `fleet_bootstrap: true` on that host for one run, then a normal run. Users refresh
+their subscription; nothing else changes for them.
+
 ## Builds
 
 - 2026-12-02, from zero: build 20 min 49 s (four VMs, mostly Docker and images on one disk); second
@@ -113,3 +137,8 @@ nginx front with a certificate is the next step for a public subscription page).
 - 2026-12-02, step 4 (wg-fleet, SSH certificates), from zero: bootstrap 20 min 47 s; second run
   over the tunnel and `--check` 0 changes; client 5/5; from the LAN only 443 on the entry answers;
   a key without a certificate, and root, are refused.
+- 2026-12-02, step 5, `scripts/fleet-build.sh` (panel, 2 entries, 2 exits): **PASSED in 41 min
+  36 s**. VMs 3 min, bootstrap 24 min 42 s, run over the tunnel 1 min 15 s, then 0 changes; LAN
+  scan 443 on the entries only; clients 5/5 through each entry; one exit off: 5/5 through both
+  entries; entry rebuilt at a new address in 8 min 10 s, the subscription names the new address
+  and a client gets through 5/5.

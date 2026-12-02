@@ -1,8 +1,9 @@
 # ADR 0014: a fleet: Remnawave with N entries and M exits, created from code, proven in the lab
 
-**Status:** proposed 2026-12-01. Stack chosen by the owner: **Remnawave for the fleet, 3x-ui stays
-on the existing pair** (hybrid). Step 2 is a spike that can still overturn it (see "Decision");
-step 1, the lab built from code, is needed either way and comes first (swapped 2026-12-01).
+**Status:** accepted; steps 1–5 done 2026-12-02 (the fleet is built, secured and failover-tested in
+the lab by one command), step 6 (a cloud module, validated only) open. Proposed 2026-12-01. Stack
+chosen by the owner: **Remnawave for the fleet, 3x-ui stays on the existing pair** (hybrid); the
+spike (step 2) confirmed it.
 
 ## Context
 
@@ -195,6 +196,16 @@ servers** in the CI plan job, as in ADR 0013.
    6. **entry "blocked":** one entry destroyed and recreated with a new address; a client using
       only its subscription gets through;
    7. `New-LabFleet.ps1 -Remove` for every node.
+   - **Done 2026-12-02: passed in 41 min 36 s** ([runbook 18](../runbooks/18-fleet-lab.md),
+     section 5). Panel, 2 entries, 2 exits from zero; bootstrap 24 min 42 s, then the run over the
+     tunnel and a run with 0 changes; from the LAN only 443 on the two entries answers; a client
+     through each entry 5/5; with one exit powered off, both entries 5/5 through the other;
+     `fleet-entry2` destroyed and rebuilt at a new address in 8 min 10 s (VM, bootstrap of that
+     host alone, a normal run): the exits opened their relay port to the new address, the panel
+     took its key and its new subscription address, and a client from the subscription got
+     through it 5/5. The replaced host is bootstrapped by a host var (`fleet_bootstrap: true`
+     from an extra inventory file), since the rest of the fleet no longer accepts root over the
+     LAN. The port scan runs from the LAN, not from the CI runner (no runner reaches the lab).
 6. **A cloud module, written and validated, never applied** (`terraform/cloud-<provider>/`):
    same inputs and outputs as the lab module, so Ansible and the tests do not change. The lint
    workflow runs `terraform validate` and a linter on it (no account, no cost). Applying it
