@@ -1,0 +1,8 @@
+# Managed by Ansible (role: ssh_ca). Do not edit by hand.
+# Users log in with a certificate from the user CA; the host proves itself with its own
+# certificate from the host CA (clients trust it through one @cert-authority line).
+TrustedUserCAKeys /etc/ssh/homelab_user_ca.pub
+HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub
+{% if ssh_ca_only | bool %}
+AuthorizedKeysFile none
+{% endif %}

@@ -1,0 +1,41 @@
+---
+# Fleet lab VMs (ADR 0014): Debian 13 from the cloud image, on the home LAN like the lab pair.
+#
+# Access (ADR 0014 step 4):
+#   - Management runs over wg-fleet (10.98.0.0/24). The panel is the hub: it listens, the nodes
+#     dial it, and the controller (Ansible's WSL) peers with the panel only. The controller reaches
+#     the other nodes by SSH ProxyJump through the panel, so nothing forwards IP traffic.
+#   - SSH accepts only certificates from the fleet's user CA (scripts/fleet-ssh-cert.sh signs one
+#     for 8 hours) and only on wg-fleet. No public SSH, no authorized_keys.
+#   - A new host's first run is the bootstrap (-e fleet_bootstrap=true): as root, with the key
+#     cloud-init installed, over fleet_address, with SSH still open there. The next run goes
+#     over the tunnel as ops and closes everything else.
+fleet_bootstrap: false
+fleet_wg_interface: wg-fleet
+fleet_wg_port: 51820
+fleet_wg_prefix: 24
+
+# "-e fleet_bootstrap=true" arrives as a string, hence | bool everywhere.
+ansible_host: "{{ fleet_address if fleet_bootstrap | bool else fleet_wg_ip }}"
+ansible_user: "{{ 'root' if fleet_bootstrap | bool else admin_user }}"
+ssh_permit_root_login: "{{ 'prohibit-password' if fleet_bootstrap | bool else 'no' }}"
+# First contact trusts the host key it sees (into a throwaway file, so a rebuild needs no
+# ssh-keygen -R); after that, hosts prove themselves with certificates from the host CA.
+fleet_bootstrap_ssh_args: >-
+  -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=~/.ssh/known_hosts.fleet-bootstrap
+# Nodes are reached through the panel; group_vars/fleet_panel.yml overrides this for the panel.
+# (Not "if inventory_hostname ...": in a delegated task that names the delegating host, so a task
+# on a node delegated to the panel would jump through the panel to itself.)
+ansible_ssh_common_args: >-
+  {{ fleet_bootstrap_ssh_args if fleet_bootstrap | bool else
+     '-o ProxyJump=' ~ admin_user ~ '@' ~ hostvars[groups['fleet_panel'][0]].fleet_wg_ip }}
+
+# Other roles bind management services to these.
+wg_mgmt_ip: "{{ fleet_wg_ip }}"
+wg_mgmt_interface: "{{ fleet_wg_interface }}"
+
+firewall_enabled: true
+firewall_ssh_public: "{{ fleet_bootstrap | bool }}"   # SSH only over wg-fleet after the first run
+firewall_deadman_minutes: 0         # a LAN VM is never out of reach
+
+ssh_ca_only: "{{ not (fleet_bootstrap | bool) }}"     # certificates only, no authorized_keys

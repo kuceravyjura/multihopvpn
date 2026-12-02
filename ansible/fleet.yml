@@ -1,15 +1,30 @@
 ---
 # The fleet (ADR 0014): a Remnawave panel and its entry and exit nodes. Lab only for now.
-#   New VMs:  ansible-playbook fleet.yml -e ansible_user=root -e ssh_permit_root_login=prohibit-password
-#   Again:    ansible-playbook fleet.yml            (as ops; only closes root's login)
+#   New VMs:  ansible-playbook fleet.yml -e fleet_bootstrap=true   (as root over the LAN)
+#   Again:    ansible-playbook fleet.yml      (as ops over wg-fleet; closes SSH everywhere else)
+# Needs a fresh SSH certificate: scripts/fleet-ssh-cert.sh (runbook 18).
 - name: Fleet base (every host)
   hosts: fleet
   become: true
+  pre_tasks:
+    # The hub's peer list is built from every host's key in this run, so a run on part of the
+    # fleet would drop the others from the tunnel.
+    - name: The whole fleet is in this run
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == groups['fleet'] | length
+        fail_msg: "fleet.yml manages the tunnel's peer list: run it without -l (all of: {{ groups['fleet'] | join(', ') }})."
+        quiet: true
+      run_once: true
+      tags: [always]
   roles:
     - role: common
       tags: [common]
+    - role: fleet_tunnel
+      tags: [fleet_tunnel]
     - role: hardening
       tags: [hardening]
+    - role: ssh_ca
+      tags: [ssh_ca]
     - role: firewall
       tags: [firewall]
     - role: docker_host

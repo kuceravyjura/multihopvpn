@@ -68,7 +68,7 @@ repository and applied by Ansible. The same code builds a new pair of servers wi
 |---|---|
 | Linux administration and hardening | an [audit](docs/inventory/README.md) of two hand-built servers before any code touched them; key-only SSH, `ops` with sudo, unattended upgrades ([test log](docs/tests/2026-11-22-first-ansible-runs.md)) |
 | Network security | default-deny nftables with a dead-man switch ([ADR 0002](docs/adr/0002-firewall-own-nftables-table.md), [runbook 02](docs/runbooks/02-firewall-change.md)); admin access only over a WireGuard management network ([ADR 0001](docs/adr/0001-management-overlay.md)) |
-| Infrastructure as code | 25 Ansible roles, idempotent (a second run changes nothing), lint in CI ([roles](ansible/roles/README.md)) |
+| Infrastructure as code | 27 Ansible roles, idempotent (a second run changes nothing), lint in CI ([roles](ansible/roles/README.md)) |
 | CI/CD | plan on pull request, deploy after approval with health checks, secrets kept off public logs ([ADR 0012](docs/adr/0012-ci-runner.md), [runbook 16](docs/runbooks/16-ci-runner.md)) |
 | Monitoring and alerting | Prometheus, Alertmanager, blackbox probes in both directions, a watcher for the watcher ([ADR 0005](docs/adr/0005-monitoring-placement.md), [runbook 07](docs/runbooks/07-monitoring.md)) |
 | Backup and disaster recovery | nightly backups, encrypted off-site kit, a monthly restore drill ([runbook 08](docs/runbooks/08-recovery-kit.md), [runbook 09](docs/runbooks/09-recover-from-zero.md)) |

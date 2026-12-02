@@ -1,5 +1,4 @@
 ---
-# Users connect here (Reality on 443). The node agent's port only from the panel.
+# Users connect here (Reality on 443). The node agent's port: over wg-fleet only (from the panel).
 firewall_public_tcp: [443]
-firewall_extra_rules:
-  - "ip saddr {{ hostvars[groups['fleet_panel'][0]].ansible_host }} tcp dport 2222 accept"
+firewall_mgmt_tcp: [2222]

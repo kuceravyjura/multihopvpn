@@ -1,0 +1,99 @@
+---
+# wg-fleet: the panel is the hub, the nodes and the controller are its spokes (ADR 0014 step 4).
+# A node's private key is made on the node and never leaves it; the hub's comes from the vault,
+# so the controller's side never changes when the panel is rebuilt.
+- name: The hub of this fleet
+  ansible.builtin.set_fact:
+    _fleet_hub: "{{ groups['fleet_panel'][0] }}"
+    _fleet_is_hub: "{{ inventory_hostname == groups['fleet_panel'][0] }}"
+
+- name: Check the tunnel's settings
+  ansible.builtin.assert:
+    that:
+      - fleet_wg_ip is defined
+      - fleet_hub_wg_public_key is defined
+      - fleet_controller_wg_public_key | default('') | length > 0
+      - not _fleet_is_hub or vault_fleet_hub_wg_key is defined
+    fail_msg: >-
+      wg-fleet needs scripts/fleet-secrets-init.sh (hub key, CA keys) and
+      scripts/fleet-controller.sh (the controller's key) to have run once (runbook 18).
+    quiet: true
+
+- name: Install wireguard-tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    install_recommends: false
+
+- name: Node's private key (made here, never leaves the host)
+  ansible.builtin.shell: umask 077 && wg genkey > {{ fleet_wg_key_file }}
+  args:
+    creates: "{{ fleet_wg_key_file }}"
+  when: not _fleet_is_hub
+
+- name: Hub's private key (from the vault)
+  ansible.builtin.copy:
+    content: "{{ vault_fleet_hub_wg_key }}\n"
+    dest: "{{ fleet_wg_key_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: _fleet_is_hub
+
+- name: Private key, for the config
+  ansible.builtin.slurp:
+    src: "{{ fleet_wg_key_file }}"
+  register: _fleet_key
+  failed_when: false        # a check run on a new host: no key yet
+  no_log: true
+
+# Every host's public key becomes a fact before any config is written: the linear strategy runs
+# each task on all hosts first, so the hub sees the nodes' keys in the next tasks.
+- name: Public key
+  ansible.builtin.shell: wg pubkey < {{ fleet_wg_key_file }}
+  register: _fleet_pub
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Public key as a fact
+  ansible.builtin.set_fact:
+    fleet_wg_public_key: "{{ _fleet_pub.stdout | default('') }}"
+
+- name: The hub's key matches the inventory
+  ansible.builtin.assert:
+    that: fleet_wg_public_key == fleet_hub_wg_public_key
+    fail_msg: "The vault's hub key does not match fleet_hub_wg_public_key in group_vars/fleet."
+    quiet: true
+  when: _fleet_is_hub and fleet_wg_public_key | length > 0
+
+- name: Interface config
+  ansible.builtin.template:
+    src: wg-fleet.conf.j2
+    dest: "/etc/wireguard/{{ fleet_wg_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false               # holds the private key
+  when: _fleet_key.content is defined
+  notify: Reload wg-fleet
+
+- name: Interface up at boot and now
+  ansible.builtin.service:
+    name: "wg-quick@{{ fleet_wg_interface }}"
+    enabled: true
+    state: started
+  when: _fleet_key.content is defined
+
+- name: Peers up to date before anything uses the tunnel
+  ansible.builtin.meta: flush_handlers
+
+- name: The hub answers over the tunnel
+  ansible.builtin.command: ping -c 1 -W 2 {{ hostvars[_fleet_hub].fleet_wg_ip }}
+  register: _fleet_ping
+  retries: 10
+  delay: 3
+  until: _fleet_ping.rc == 0
+  changed_when: false
+  when: not _fleet_is_hub and not ansible_check_mode

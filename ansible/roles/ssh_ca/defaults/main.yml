@@ -1,0 +1,10 @@
+---
+# SSH certificates (ADR 0014 step 4). The CA public keys are in group_vars/fleet/keys.yml, the
+# host CA's private key in the fleet's vault (it signs host certificates on the controller).
+ssh_ca_only: false                  # true: certificates only (AuthorizedKeysFile none)
+ssh_ca_host_cert_days: 365
+ssh_ca_renew_days: 30               # re-sign when fewer days are left
+ssh_ca_host_principals:
+  - "{{ inventory_hostname }}"
+  - "{{ fleet_wg_ip }}"
+  - "{{ fleet_address }}"

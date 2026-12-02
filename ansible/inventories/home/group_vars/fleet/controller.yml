@@ -1,0 +1,3 @@
+---
+# The controller's wg-fleet public key (scripts/fleet-controller.sh). Its private key never left it.
+fleet_controller_wg_public_key: "Xp+cJSdRm9j9xe5soW9Xj7P9w46o1OFHFxdroo4ZKH4="
