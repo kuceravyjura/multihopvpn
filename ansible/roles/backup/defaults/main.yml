@@ -25,6 +25,9 @@ backup_paths:
   - /root/.homelab
   - /etc/homelab
   - /root/cert
+  # The bot's operators and open invites (reach_bot, Server 2): data made in Telegram, kept only
+  # there. The service runs as a DynamicUser, so its state directory is under /var/lib/private.
+  - /var/lib/private/homelab-reach-bot/operators.json
 
 # node_exporter's text-file directory (Debian/Ubuntu default): the backup reports its result there.
 backup_metrics_dir: /var/lib/prometheus/node-exporter

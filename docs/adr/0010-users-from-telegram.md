@@ -1,6 +1,6 @@
 # ADR 0010: WireGuard users from Telegram
 
-**Status:** accepted (live 2026-11-24)
+**Status:** accepted (live 2026-11-24); extended 2026-12-02 with operators (below)
 
 ## Context
 
@@ -45,5 +45,34 @@ Tested on staging (3x-ui 3.11.0): an inbound added, changed or deleted through t
   the internet. On the servers: the bot reads both panels (13 and 9 users).
 - Existing users appear in the list and can be resent or managed; nothing about them changes
   unless a button is pressed.
+
+## Extension 2026-12-02: operators
+
+The owner shares user creation with a trusted person (an **operator**), without sharing deletion
+or anyone else's users.
+
+- **Joining by invite, not by ID:** the owner's `/invite` makes a one-time deep link
+  (`t.me/<bot>?start=<code>`, 22 random characters, 24 hours). Opening it only creates a request;
+  the owner's ✅ makes it an operator. A used, expired or unknown code gets no reply. A Telegram
+  bot cannot be hidden from search, so the protection is that finding it gives nothing: strangers
+  are never answered.
+- **An operator** creates users and devices without limit, and sees, resends, disables and gets
+  traffic stats only for **the users he created**. He cannot delete: 🏷 *Mark for deletion*
+  disables the user at once and hides it from him; the owner gets ✅ Confirm delete / ↩️ Restore.
+  Every operator action is reported to the owner.
+- **Ownership and marks live in the panel**, in the inbound's remark (`Anna #op<chat id>`,
+  `[del] Anna #op<chat id>`): they survive restarts and backups and show in the 3x-ui UI.
+  Configs carry the name without the tags.
+- **Every action is checked again against the panel**: inline-button data can be forged by a
+  modified Telegram client, so hiding buttons is not the control.
+- **Operators are data:** `operators.json` in the bot's state directory (in the nightly backup),
+  managed with `/operators` (revoke). The owner's chat id stays in the vault.
+
+Why not "all users" for operators: resending a config hands over the device's private key, so
+seeing a user means being able to use it.
+
+Tested: the role rules with a fake panel, forged buttons included
+(`ansible/roles/reach_bot/tests/test_roles.py`); the panel API part on staging (3x-ui 3.11.0:
+tagged remarks, mark and restore, per-device traffic).
 
 Operation: [runbook 13](../runbooks/13-users-from-telegram.md).

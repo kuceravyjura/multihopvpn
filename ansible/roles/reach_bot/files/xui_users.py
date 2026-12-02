@@ -74,9 +74,11 @@ class Panel:
             if i.get("protocol") != "wireguard":
                 continue
             s = js(i.get("settings"))
+            stats = {c.get("email"): c.get("up", 0) + c.get("down", 0) for c in (i.get("clientStats") or [])}
             out.append({"id": i["id"], "remark": i.get("remark", ""), "port": i["port"], "enable": i.get("enable", True),
                         "up": i.get("up", 0), "down": i.get("down", 0),
-                        "devices": [c.get("email", "") for c in s.get("clients", [])]})
+                        "devices": [c.get("email", "") for c in s.get("clients", [])],
+                        "device_traffic": {c.get("email", ""): stats.get(c.get("email"), 0) for c in s.get("clients", [])}})
         return sorted(out, key=lambda u: u["remark"].lower())
 
     def get(self, inbound_id):
@@ -94,21 +96,22 @@ class Panel:
             raise RuntimeError(f"{self.title}: no free port left in {self.port_lo}-{self.port_hi}")
         return random.choice(free)
 
-    def create_user(self, name):
-        """New person: a WireGuard inbound with one device. Returns (inbound, client)."""
+    def create_user(self, name, remark=None):
+        """New person: a WireGuard inbound with one device. Returns (inbound, client). remark defaults
+        to the name (the bot adds an owner tag for operators' users)."""
         port = self._free_port()
         sk, _ = wg_keys()
         cpriv, cpub = wg_keys()
         client = {"email": f"{slug(name)}-{secrets.token_hex(2)}-dev1", "enable": True, "privateKey": cpriv,
                   "publicKey": cpub, "allowedIPs": ["10.0.0.2/32"], "keepAlive": 0}
-        body = {"up": 0, "down": 0, "total": 0, "remark": name, "enable": True, "expiryTime": 0, "listen": "",
+        body = {"up": 0, "down": 0, "total": 0, "remark": remark or name, "enable": True, "expiryTime": 0, "listen": "",
                 "port": port, "protocol": "wireguard", "tag": f"inbound-{port}",
                 "settings": json.dumps({"secretKey": sk, "clients": [client], "noKernelTun": False}),
                 "streamSettings": "", "sniffing": json.dumps(SNIFFING)}
         ib = self._call("/inbounds/add", body)
         return ib, client
 
-    def _update(self, ib, settings=None, enable=None):
+    def _update(self, ib, settings=None, enable=None, remark=None):
         body = {k: ib[k] for k in ("up", "down", "total", "remark", "enable", "expiryTime", "listen", "port",
                                    "protocol", "tag") if k in ib}
         body["streamSettings"] = jtext(ib.get("streamSettings") or "")
@@ -116,6 +119,8 @@ class Panel:
         body["settings"] = jtext(settings if settings is not None else ib["settings"])
         if enable is not None:
             body["enable"] = enable
+        if remark is not None:
+            body["remark"] = remark
         return self._call(f"/inbounds/update/{ib['id']}", body)
 
     def add_device(self, inbound_id, device):
@@ -139,19 +144,20 @@ class Panel:
             raise RuntimeError("that is the last device: delete the user instead")
         self._update(ib, s)
 
-    def set_enable(self, inbound_id, enable):
-        self._update(self.get(inbound_id), enable=enable)
+    def set_enable(self, inbound_id, enable, remark=None):
+        self._update(self.get(inbound_id), enable=enable, remark=remark)
 
     def delete_user(self, inbound_id):
         self._call(f"/inbounds/del/{inbound_id}", {})
 
     # --- handing out ---------------------------------------------------------------------
-    def conf(self, ib, email):
-        """The .conf for one device, in the same shape the panel itself produces."""
+    def conf(self, ib, email, label=None):
+        """The .conf for one device, in the same shape the panel itself produces. label: the name in
+        its comment (default: the remark; the bot passes the name without its tags)."""
         s = js(ib["settings"]) if isinstance(ib["settings"], str) else ib["settings"]
         c = next(c for c in s["clients"] if c.get("email") == email)
         lines = ["[Interface]", f"PrivateKey = {c['privateKey']}", f"Address = {', '.join(c['allowedIPs'])}",
-                 f"DNS = {self.dns}", "", f"# {ib.get('remark', '')}", "[Peer]", f"PublicKey = {wg_pub(s['secretKey'])}",
+                 f"DNS = {self.dns}", "", f"# {label or ib.get('remark', '')}", "[Peer]", f"PublicKey = {wg_pub(s['secretKey'])}",
                  "AllowedIPs = 0.0.0.0/0, ::/0", f"Endpoint = {self.endpoint_host}:{ib['port']}"]
         if c.get("preSharedKey"):
             lines.append(f"PresharedKey = {c['preSharedKey']}")
