@@ -3,8 +3,10 @@
   ansible.builtin.assert:
     that:
       - (firewall_public_tcp + firewall_public_udp + firewall_mgmt_tcp) | map('string') | select('search', 'TODO') | list | length == 0
-      - (firewall_public_tcp + firewall_public_udp) | length > 0
-    fail_msg: "Port lists for {{ inventory_hostname }} are empty or contain TODO. Fill them from `ss -tlnp` / `ss -ulnp`."
+      - firewall_no_public_ports or (firewall_public_tcp + firewall_public_udp) | length > 0
+    fail_msg: >-
+      Port lists for {{ inventory_hostname }} are empty or contain TODO. Fill them from `ss -tlnp` /
+      `ss -ulnp`, or set firewall_no_public_ports: true for a host that publishes nothing on purpose.
     quiet: true
 
 - name: Check that wg-mgmt is up before public SSH is closed

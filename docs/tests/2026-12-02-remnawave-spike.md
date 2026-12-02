@@ -3,7 +3,7 @@
 **Date:** 2026-12-02 · **Verdict: go.** An entry node relays to exit nodes through a balancer, fails
 over by itself, and keeps serving while the panel is down.
 
-**Setup:** four lab VMs from `homelab-vms/rw-spike.psd1` (made by `New-LabFleet.ps1` in 144 s), Debian
+**Setup:** four lab VMs from `homelab-vms/rw-spike.psd1` (since renamed `fleet-lab.psd1`) (made by `New-LabFleet.ps1` in 144 s), Debian
 13 cloud image, Docker 26.1.5 and Compose 2.26.1 from Debian's packages.
 
 | VM | Role | Size | Software |

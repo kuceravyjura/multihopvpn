@@ -1,0 +1,93 @@
+---
+# The spec and the apply script. In check mode both go to a temporary folder, so a check run
+# leaves the host as it was (as xui_config does).
+- name: Temporary folder for a check run
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: rw-check
+  register: _rw_tmp
+  check_mode: false
+  changed_when: false
+  when: ansible_check_mode
+
+- name: Where the script and spec go
+  ansible.builtin.set_fact:
+    _rw_run_dir: "{{ _rw_tmp.path if ansible_check_mode else '/usr/local/lib/homelab' }}"
+
+- name: Script folder
+  ansible.builtin.file:
+    path: /usr/local/lib/homelab
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: The apply script
+  ansible.builtin.copy:
+    src: rw_apply.py
+    dest: "{{ _rw_run_dir }}/rw_apply.py"
+    owner: root
+    group: root
+    mode: "0700"
+  check_mode: false
+  changed_when: false
+
+# Entries: users dial public_address (fleet_public_address, else the inventory address).
+# Exits: the entries dial their inventory address.
+- name: Entry nodes from the inventory
+  ansible.builtin.set_fact:
+    _rw_entries: >-
+      {{ (_rw_entries | default([])) + [{'name': item, 'address': hostvars[item].ansible_host,
+         'public_address': hostvars[item].fleet_public_address | default(hostvars[item].ansible_host)}] }}
+  loop: "{{ groups.get('fleet_entry', []) }}"
+
+- name: Exit nodes from the inventory
+  ansible.builtin.set_fact:
+    _rw_exits: "{{ (_rw_exits | default([])) + [{'name': item, 'address': hostvars[item].ansible_host}] }}"
+  loop: "{{ groups.get('fleet_exit', []) }}"
+
+- name: The spec (from the inventory)
+  ansible.builtin.copy:
+    content: "{{ _rw_spec | to_nice_json }}\n"
+    dest: "{{ _rw_run_dir }}/rw-spec.json"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    _rw_spec:
+      api_port: "{{ remnawave_api_port }}"
+      token_file: "{{ remnawave_state_dir }}/remnawave-api-token"
+      state_file: "{{ remnawave_state_dir }}/remnawave-fleet.json"
+      node_port: "{{ remnawave_node_port }}"
+      entry: "{{ remnawave_entry }}"
+      exit: "{{ remnawave_exit }}"
+      probe_url: "{{ remnawave_probe_url }}"
+      probe_interval: "{{ remnawave_probe_interval }}"
+      entries: "{{ _rw_entries | default([]) }}"
+      exits: "{{ _rw_exits | default([]) }}"
+      test_user: "{{ remnawave_test_user }}"
+      test_user_file: "{{ remnawave_state_dir }}/remnawave-test-user"
+  check_mode: false
+  changed_when: false
+
+- name: Make the panel match the spec
+  ansible.builtin.command:
+    argv: [python3, "{{ _rw_run_dir }}/rw_apply.py", "{{ 'check' if ansible_check_mode else 'apply' }}",
+           "{{ _rw_run_dir }}/rw-spec.json"]
+  register: _rw_apply
+  check_mode: false
+  changed_when: "'applied' in _rw_apply.stdout or (ansible_check_mode and _rw_apply.rc == 2)"
+  failed_when: _rw_apply.rc not in [0, 2]
+
+- name: What changed
+  ansible.builtin.debug:
+    msg: "{{ _rw_apply.stdout_lines }}"
+  when: _rw_apply is changed
+
+- name: Remove the check run's folder
+  ansible.builtin.file:
+    path: "{{ _rw_tmp.path }}"
+    state: absent
+  check_mode: false
+  changed_when: false
+  when: ansible_check_mode

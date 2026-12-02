@@ -1,0 +1,30 @@
+---
+# Remnawave panel for the fleet (ADR 0014 step 3). Pinned like 3x-ui: a new release is chosen in
+# code, tested in the lab (fleet.yml), then rolled out. Versions as proven by the spike.
+remnawave_backend_image: remnawave/backend:3.4.11
+remnawave_postgres_image: postgres:18.4
+remnawave_valkey_image: valkey/valkey:9-alpine
+
+remnawave_dir: /opt/remnawave
+remnawave_state_dir: /root/.homelab          # backed up nightly (role backup)
+remnawave_api_port: 3000                     # 127.0.0.1 only; reach it over SSH or the tunnel
+remnawave_metrics_port: 3001                 # 127.0.0.1 only
+remnawave_admin_user: homelab
+remnawave_panel_domain: "{{ inventory_hostname }}.lab"
+
+# The fleet's shape. Hosts come from the inventory groups; addresses from ansible_host unless a
+# host sets fleet_public_address (what users and other nodes dial).
+remnawave_node_port: 2222
+remnawave_entry:
+  port: 443
+  target: "www.microsoft.com:443"            # Reality camouflage: a popular site (ADR 0006)
+  server_names: [www.microsoft.com]
+remnawave_exit:
+  port: 8443
+  target: "www.microsoft.com:443"
+  server_names: [www.microsoft.com]
+remnawave_probe_url: https://www.google.com/generate_204
+remnawave_probe_interval: 10s                # how fast the entries notice a dead exit
+
+# A test user whose subscription the lab's client test uses (never on real servers).
+remnawave_test_user: ""

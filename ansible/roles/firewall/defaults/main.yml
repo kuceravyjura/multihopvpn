@@ -19,6 +19,9 @@ firewall_mgmt_tcp: []
 firewall_docker_mgmt_ports: []
 # Raw nft rules for the input chain, e.g. Docker bridge -> host DNS.
 firewall_extra_rules: []
+# True only for a host that publishes no port to everyone on purpose (a fleet panel; fleet exits,
+# which open theirs to the entries only, through firewall_extra_rules). Empty lists stop the run otherwise.
+firewall_no_public_ports: false
 
 firewall_log_drops: false
 # If Ansible cannot reconnect after a change, the new rules are removed after this many seconds.

@@ -1,0 +1,71 @@
+---
+# The node agent's key comes from the panel (its /api/keygen): one key for every node, read with
+# the panel's API token on the panel itself, so `-l <node>` works too.
+- name: The panel's API token
+  ansible.builtin.slurp:
+    src: /root/.homelab/remnawave-api-token
+  delegate_to: "{{ groups['fleet_panel'][0] }}"
+  run_once: true
+  register: _rw_node_token
+  no_log: true
+
+- name: The node key from the panel
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/api/keygen"
+    headers:
+      X-Forwarded-For: 127.0.0.1
+      X-Forwarded-Proto: https
+      Authorization: "Bearer {{ _rw_node_token.content | b64decode | trim }}"
+  delegate_to: "{{ groups['fleet_panel'][0] }}"
+  run_once: true
+  check_mode: false
+  register: _rw_keygen
+  no_log: true
+
+# The panel signs a new key on every call; any of them works. A node keeps the one it has, so a
+# second run changes nothing (remnawave_node_rekey: true takes a fresh one, e.g. after the panel
+# was rebuilt with new keys).
+- name: The key this node already has
+  ansible.builtin.slurp:
+    src: "{{ remnawave_node_dir }}/docker-compose.yml"
+  register: _rw_node_compose
+  failed_when: false
+  no_log: true
+
+- name: Node key as a fact
+  ansible.builtin.set_fact:
+    _rw_node_secret: >-
+      {{ (_rw_node_compose.content | default('') | b64decode | regex_search('SECRET_KEY=(\S+)', '\1') | default([], true) | first)
+         if (_rw_node_compose.content is defined and not remnawave_node_rekey)
+         else _rw_keygen.json.response.pubKey }}
+  no_log: true
+
+- name: Node folder
+  ansible.builtin.file:
+    path: "{{ remnawave_node_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ remnawave_node_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Node agent running (creates or recreates only what changed)
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: "{{ remnawave_node_dir }}"
+  register: _rw_node_up
+  changed_when: _rw_node_up.stderr is search('Creat|Recreat|Start(ed|ing)')
+
+- name: Agent listens
+  ansible.builtin.wait_for:
+    port: "{{ remnawave_node_port }}"
+    timeout: 180
+  when: not ansible_check_mode

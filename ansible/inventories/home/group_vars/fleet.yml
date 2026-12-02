@@ -1,0 +1,9 @@
+---
+# Fleet lab VMs (ADR 0014): Debian 13 from the cloud image, on the home LAN like the lab pair.
+# No management tunnel yet (step 4): the LAN plays its part.
+wg_mgmt_ip: "{{ ansible_host }}"
+wg_mgmt_interface: eth0
+
+firewall_enabled: true
+firewall_ssh_public: true
+firewall_deadman_minutes: 0         # a LAN VM is never out of reach

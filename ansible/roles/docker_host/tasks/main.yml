@@ -1,0 +1,14 @@
+---
+# Docker from Debian's own packages (ADR 0014): no third-party apt source to trust or pin.
+- name: Docker and Compose
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Docker runs at boot
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
