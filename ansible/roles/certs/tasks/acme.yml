@@ -20,7 +20,10 @@
         checksum: "sha256:{{ certs_acme_sha256 }}"
         mode: "0600"
 
+    # In check mode the download above is not made, so there is nothing to unpack or run: the
+    # plan reports "would change" (the download) instead of failing here.
     - name: Unpack it
+      when: not ansible_check_mode
       ansible.builtin.unarchive:
         src: "/root/acme.sh-{{ certs_acme_version }}.tar.gz"
         dest: /root
@@ -30,10 +33,24 @@
 
     # Also adds acme.sh's daily cron entry (a random minute after midnight).
     - name: Install
+      when: not ansible_check_mode
       ansible.builtin.command:
         argv: [./acme.sh, --install, --home, "{{ certs_acme_home }}"]
         chdir: "/root/acme.sh-{{ certs_acme_version }}"
       changed_when: true
+
+# The version comes from this role only. acme.sh's own auto-upgrade installs its master branch
+# (unreleased code) from the nightly cron; it did so on 2026-12-02 and the plan caught the drift.
+# Renewals are a separate cron job and keep running.
+- name: No self-upgrade
+  ansible.builtin.lineinfile:
+    path: "{{ certs_acme_home }}/account.conf"
+    regexp: "^AUTO_UPGRADE="
+    line: "AUTO_UPGRADE='0'"
+    create: true
+    owner: root
+    group: root
+    mode: "0600"
 
 - name: Renewals run from cron
   ansible.builtin.shell: "crontab -l 2>/dev/null | grep -q 'acme.sh --cron'"
