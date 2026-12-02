@@ -121,7 +121,7 @@ servers** in the CI plan job, as in ADR 0013.
      `lab-build` passed on it for `home` (build 7 min 42 s, was 14 min 42 s on the ISO-installed
      VMs) and `fresh` (6 min 56 s), second run only SSH hardening, client test passed.
    - Next: a node list (the same one the cloud module will take) and the inventory written from it;
-     cloud-init also brings up the node's `wg-mgmt` peer (step 4).
+     cloud-init may later bring up the node's `wg-fleet` peer (step 4 left it to the bootstrap run).
    - The existing 1 + 1 `lab-build` switches to it first. **Done when:** a from-zero build runs
      with no manual step, and the checkpoints and ISO installs are retired. **Done 2026-12-02:**
      the ISO-installed pair, its checkpoints and `lab-vm-init.sh` deleted.
@@ -152,7 +152,7 @@ servers** in the CI plan job, as in ADR 0013.
      and relay ports closed to everyone but the panel and the entries. Left for later: the public
      subscription page behind nginx with a certificate.
 4. **Access: WireGuard plus short-lived SSH certificates.**
-   - `wg-mgmt` across the fleet, hub on the control node, addresses from each node's index, keys
+   - `wg-fleet` across the fleet, hub on the control node, addresses from each node's index, keys
      generated per node and kept in the vault.
    - **SSH certificate authority:** nodes trust a CA key instead of copied public keys. The owner
      signs a certificate valid for a working day; the CI runner gets one per job. No
@@ -161,6 +161,29 @@ servers** in the CI plan job, as in ADR 0013.
    - **Fallback for entries in a censored country:** if a node's tunnel is down (WireGuard can be
      throttled across the border), Ansible reaches it over public SSH, key or certificate only, and
      an alert fires on a stale tunnel handshake.
+   - **Done 2026-12-02** ([runbook 18](../runbooks/18-fleet-lab.md)), with three changes from the
+     plan above:
+     - **Node keys never leave the node** (not the vault): a node makes its own WireGuard key and
+       Ansible reads back only the public half, so adding a node needs no vault edit. Only the
+       hub's key is in the vault, so the controller's side survives a panel rebuild.
+     - **A bastion, not a routed hub:** the controller (the owner's WSL) peers with the panel only
+       and reaches the nodes by SSH `ProxyJump` through it. Nothing forwards IP traffic (Docker's
+       forward policy is DROP anyway), and only the panel listens on UDP.
+     - **No public SSH fallback, entries included.** An SSH port next to a site on 443 tells a
+       censor's probe that the host is an administered VPS, and a certificate does not stop an
+       sshd bug before login (CVE-2024-6387). A node with a dead tunnel is replaced. If WireGuard
+       is throttled for a whole country, the fix belongs in the tunnel (an obfuscated WireGuard
+       such as AmneziaWG, or another port): later, with the stale-handshake alert.
+     - Two CAs in the vault (`scripts/fleet-secrets-init.sh`): users (the owner's 8-hour
+       certificate, `scripts/fleet-ssh-cert.sh`) and hosts (signed by Ansible on the controller;
+       `known_hosts` trusts it for `10.98.0.*`, so a rebuild needs no `ssh-keygen -R`). The first
+       run is a bootstrap as root over the LAN (`-e fleet_bootstrap=true`); the next one goes over
+       the tunnel and closes everything else. Not yet: certificates for the CI runner (the fleet
+       is not deployed by CI) and cloud-init bringing the tunnel up at first boot (the hub must
+       learn a new key first; the cloud module will decide).
+     - From four empty VMs: bootstrap 20 min 47 s, second run and `--check` 0 changes, client 5/5;
+       from the LAN only 443 on the entry answers; a key without a certificate and root are
+       refused.
 5. **One command proves it: `fleet-build`** (`scripts/fleet-build.sh`, run from the owner's
    everyday WSL, which can drive Hyper-V; the CI runner cannot, see "Consequences"):
    1. `New-LabFleet.ps1`: control node, 2 entries, 2 exits (about 6 GB of the PC's memory, only

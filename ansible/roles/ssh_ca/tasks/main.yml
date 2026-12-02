@@ -1,0 +1,87 @@
+---
+- name: The user CA (whose certificates may log in)
+  ansible.builtin.copy:
+    content: "{{ fleet_user_ca_public_key }}\n"
+    dest: /etc/ssh/homelab_user_ca.pub
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sshd for the CA
+
+# The host certificate is signed again only when it is missing, for another key, from another
+# CA, for other names, or close to expiry. Signing happens on the controller (vault key).
+- name: Does the host certificate need signing
+  ansible.builtin.shell: |
+    set -euo pipefail
+    c=/etc/ssh/ssh_host_ed25519_key-cert.pub
+    [ -f "$c" ] || { echo "sign: missing"; exit 0; }
+    L=$(ssh-keygen -L -f "$c")
+    key=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
+    ca=$(echo "$CA" | ssh-keygen -lf - | awk '{print $2}')
+    grep -q "Public key: ED25519-CERT $key" <<<"$L" || { echo "sign: other key"; exit 0; }
+    grep -q "Signing CA: ED25519 $ca" <<<"$L" || { echo "sign: other CA"; exit 0; }
+    have=$(awk '/Principals:/{p=1;next} /Critical Options:/{p=0} p{print $1}' <<<"$L" | sort | tr '\n' ' ')
+    [ "$have" = "$WANT" ] || { echo "sign: other names"; exit 0; }
+    to=$(sed -n 's/.* to \([0-9T:-]*\).*/\1/p' <<<"$L")
+    [ $(( ($(date -d "$to" +%s) - $(date +%s)) / 86400 )) -ge "$RENEW" ] || { echo "sign: expiring"; exit 0; }
+    echo ok
+  args:
+    executable: /bin/bash
+  environment:
+    CA: "{{ fleet_host_ca_public_key }}"
+    WANT: "{{ (ssh_ca_host_principals | sort | join(' ')) ~ ' ' }}"
+    RENEW: "{{ ssh_ca_renew_days }}"
+  register: _ssh_ca_state
+  changed_when: false
+  check_mode: false
+
+- name: Sign the host certificate on the controller
+  when: _ssh_ca_state.stdout != 'ok'
+  block:
+    - name: The host's public key
+      ansible.builtin.slurp:
+        src: /etc/ssh/ssh_host_ed25519_key.pub
+      register: _ssh_ca_hostkey
+
+    - name: Sign ({{ _ssh_ca_state.stdout }})
+      ansible.builtin.shell: |
+        set -euo pipefail
+        d=$(mktemp -d /dev/shm/ssh-ca.XXXXXX); trap 'rm -rf "$d"' EXIT
+        umask 077
+        printf '%s\n' "$CAKEY" > "$d/ca"
+        printf '%s' "$HOSTKEY" > "$d/host.pub"
+        ssh-keygen -q -s "$d/ca" -h -I "$ID" -n "$NAMES" -V "+${DAYS}d" "$d/host.pub"
+        cat "$d/host-cert.pub"
+      args:
+        executable: /bin/bash
+      environment:
+        CAKEY: "{{ vault_fleet_host_ca_key }}"
+        HOSTKEY: "{{ _ssh_ca_hostkey.content | b64decode }}"
+        ID: "{{ inventory_hostname }}"
+        NAMES: "{{ ssh_ca_host_principals | join(',') }}"
+        DAYS: "{{ ssh_ca_host_cert_days }}"
+      delegate_to: localhost
+      become: false
+      register: _ssh_ca_signed
+      changed_when: false   # the change is the copy below
+      check_mode: false
+      no_log: true
+
+    - name: Install the host certificate
+      ansible.builtin.copy:
+        content: "{{ _ssh_ca_signed.stdout }}\n"
+        dest: /etc/ssh/ssh_host_ed25519_key-cert.pub
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload sshd for the CA
+
+- name: Sshd trusts the CAs
+  ansible.builtin.template:
+    src: sshd-ca.conf.j2
+    dest: /etc/ssh/sshd_config.d/20-homelab-ca.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd for the CA

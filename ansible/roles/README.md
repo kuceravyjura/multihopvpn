@@ -31,8 +31,10 @@ New roles and upgrades run in the lab first (runbook 15), then go through a pull
 | `reach_bot` | exit | Telegram bot: `/check`, users and configs | ADR 0007, 0010 |
 | `xui_exporter` | servers | Traffic per user from the panel database (read-only) | ADR 0009 |
 | **Fleet** (`fleet.yml`, ADR 0014) | | | |
+| `fleet_tunnel` | fleet | `wg-fleet` management tunnel: the panel is the hub, nodes make their own keys and dial it | ADR 0014 |
+| `ssh_ca` | fleet | SSH by certificate only: trusts the user CA, host certificate signed on the controller | ADR 0014 |
 | `docker_host` | fleet | Docker and Compose from Debian's own packages | ADR 0014 |
 | `remnawave_panel` | fleet panel | Remnawave panel (pinned images, secrets made on the host), an API token, then the fleet's structure from the inventory: profiles, squads, relay user, nodes, hosts | ADR 0014 |
-| `remnawave_node` | fleet nodes | Remnawave node agent with Xray; its port open to the panel only | ADR 0014 |
+| `remnawave_node` | fleet nodes | Remnawave node agent with Xray; its port on `wg-fleet` only | ADR 0014 |
 | **CI** | | | |
 | `gha_runner` | CI runner | Pinned GitHub Actions runner (applied by `ci.yml` inside the runner) | ADR 0012 |

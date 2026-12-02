@@ -7,7 +7,7 @@
 # its vless:// link into an Xray client (the node image's own Xray) on 127.0.0.1:10808, sends
 # requests through it, then removes the client. Prints "fleet client test: PASSED" or "FAILED".
 set -euo pipefail
-PANEL=${1:-192.168.0.80}
+PANEL=${1:-10.98.0.1}   # the panel over wg-fleet
 N=${2:-5}
 IMAGE=$(awk '/^remnawave_node_image:/ {print $2}' "$(dirname "$0")/../ansible/roles/remnawave_node/defaults/main.yml")
 

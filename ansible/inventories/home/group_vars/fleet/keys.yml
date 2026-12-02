@@ -1,0 +1,5 @@
+---
+# Public halves of the fleet's keys (scripts/fleet-secrets-init.sh; private halves in vault.yml).
+fleet_user_ca_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMl3ECDFbEyrHh6H6ijpGmp3TFS58r4+ofc68WkYutKJ fleet-user-ca"
+fleet_host_ca_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBVJTzhOid39ANqrvWLOieMfwpG2cPQ4okNYkMl4jaQ5 fleet-host-ca"
+fleet_hub_wg_public_key: "QGPsvYGar/nHLzPHhFGELsoYE7kllh3AftQLYDaycAs="

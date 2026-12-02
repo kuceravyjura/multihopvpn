@@ -1,0 +1,6 @@
+---
+# syncconf: peers change without dropping the tunnel Ansible is connected through.
+- name: Reload wg-fleet
+  ansible.builtin.service:
+    name: "wg-quick@{{ fleet_wg_interface }}"
+    state: reloaded

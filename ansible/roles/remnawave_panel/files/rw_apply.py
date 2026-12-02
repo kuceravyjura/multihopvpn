@@ -7,7 +7,7 @@ Makes the panel match the spec and changes nothing else:
   config profiles  fleet-entry, fleet-exit (whole Xray configs, built here from the spec)
   internal squads  fleet-relay (the exits' relay inbound), fleet-users (the entries' user inbound)
   users            the relay user (the entries' credential at the exits); the test user (lab)
-  nodes            one per inventory host, on its profile and inbound
+  nodes            one per inventory host, on its profile and inbound, reached over wg-fleet
   hosts            one subscription entry per entry node
 Users other than those two, and anything the spec does not name, are left alone.
 
@@ -179,7 +179,7 @@ def ensure_user(panel, username, squad, vless_uuid=None, expire="2099-12-31T00:0
 
 
 def ensure_node(panel, node, profile, inbound, port):
-    want = {"name": node["name"], "address": node["address"], "port": port,
+    want = {"name": node["name"], "address": node["agent_address"], "port": port,
             "configProfile": {"activeConfigProfileUuid": profile, "activeInbounds": [inbound]}}
     found = {n["name"]: n for n in panel.call("GET", "/api/nodes")}
     if node["name"] not in found:

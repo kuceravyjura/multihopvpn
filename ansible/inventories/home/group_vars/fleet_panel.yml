@@ -1,6 +1,9 @@
 ---
-# The panel's API and metrics listen on 127.0.0.1 only; nothing public on the panel yet.
+# The panel is the bastion: reached directly over wg-fleet, no ProxyJump (group_vars/fleet/main.yml).
+ansible_ssh_common_args: "{{ fleet_bootstrap_ssh_args if fleet_bootstrap | bool else '' }}"
+
 remnawave_test_user: fleet-test     # the lab's client test uses this user's subscription
 
-# Nothing public on the panel (yet): its API and metrics are on 127.0.0.1, SSH on the LAN.
-firewall_no_public_ports: true
+# The wg-fleet hub: the only port the panel shows. WireGuard answers nothing without a valid
+# key, so a scan cannot tell it is there. The API and metrics stay on 127.0.0.1.
+firewall_public_udp: ["{{ fleet_wg_port }}"]

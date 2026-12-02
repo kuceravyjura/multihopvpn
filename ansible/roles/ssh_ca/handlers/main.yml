@@ -1,0 +1,5 @@
+---
+- name: Reload sshd for the CA
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded

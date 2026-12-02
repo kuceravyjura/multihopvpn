@@ -1,0 +1,31 @@
+# Managed by Ansible (role: fleet_tunnel). Do not edit by hand.
+# wg-fleet: the fleet's management network (ADR 0014 step 4). User traffic never uses it.
+
+[Interface]
+Address = {{ fleet_wg_ip }}/{{ fleet_wg_prefix }}
+PrivateKey = {{ _fleet_key.content | b64decode | trim }}
+{% if _fleet_is_hub %}
+ListenPort = {{ fleet_wg_port }}
+
+[Peer]
+# the controller (Ansible's host); it reaches the nodes through this host by SSH ProxyJump
+PublicKey = {{ fleet_controller_wg_public_key }}
+AllowedIPs = {{ fleet_controller_wg_ip }}/32
+{% for node in groups['fleet'] | difference([inventory_hostname]) | sort %}
+{%   if hostvars[node].fleet_wg_public_key | default('') | length > 0 %}
+
+[Peer]
+# {{ node }}
+PublicKey = {{ hostvars[node].fleet_wg_public_key }}
+AllowedIPs = {{ hostvars[node].fleet_wg_ip }}/32
+{%   endif %}
+{% endfor %}
+{% else %}
+
+[Peer]
+# {{ _fleet_hub }}, the hub; a node talks to nothing else over this tunnel
+PublicKey = {{ fleet_hub_wg_public_key }}
+AllowedIPs = {{ hostvars[_fleet_hub].fleet_wg_ip }}/32
+Endpoint = {{ hostvars[_fleet_hub].fleet_address }}:{{ fleet_wg_port }}
+PersistentKeepalive = {{ fleet_wg_keepalive }}
+{% endif %}

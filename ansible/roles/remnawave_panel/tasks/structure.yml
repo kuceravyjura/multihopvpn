@@ -32,18 +32,21 @@
   check_mode: false
   changed_when: false
 
-# Entries: users dial public_address (fleet_public_address, else the inventory address).
-# Exits: the entries dial their inventory address.
+# Addresses: users dial an entry's public_address (fleet_public_address, else fleet_address); the
+# entries dial an exit's fleet_address (user traffic never uses wg-fleet); the panel reaches every
+# node agent at its fleet_wg_ip (management only over the tunnel).
 - name: Entry nodes from the inventory
   ansible.builtin.set_fact:
     _rw_entries: >-
-      {{ (_rw_entries | default([])) + [{'name': item, 'address': hostvars[item].ansible_host,
-         'public_address': hostvars[item].fleet_public_address | default(hostvars[item].ansible_host)}] }}
+      {{ (_rw_entries | default([])) + [{'name': item, 'agent_address': hostvars[item].fleet_wg_ip,
+         'public_address': hostvars[item].fleet_public_address | default(hostvars[item].fleet_address)}] }}
   loop: "{{ groups.get('fleet_entry', []) }}"
 
 - name: Exit nodes from the inventory
   ansible.builtin.set_fact:
-    _rw_exits: "{{ (_rw_exits | default([])) + [{'name': item, 'address': hostvars[item].ansible_host}] }}"
+    _rw_exits: >-
+      {{ (_rw_exits | default([])) + [{'name': item, 'agent_address': hostvars[item].fleet_wg_ip,
+         'address': hostvars[item].fleet_address}] }}
   loop: "{{ groups.get('fleet_exit', []) }}"
 
 - name: The spec (from the inventory)

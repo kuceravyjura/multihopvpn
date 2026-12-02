@@ -1,8 +1,9 @@
 ---
-# Exits take the relay (8443) from the entries only, and the agent's port from the panel only.
+# Exits take the relay (8443) from the entries only (user traffic: never over wg-fleet), and the
+# agent's port over wg-fleet only.
 firewall_extra_rules:
-  - "ip saddr { {{ groups['fleet_entry'] | map('extract', hostvars, 'ansible_host') | join(', ') }} } tcp dport 8443 accept"
-  - "ip saddr {{ hostvars[groups['fleet_panel'][0]].ansible_host }} tcp dport 2222 accept"
+  - "ip saddr { {{ groups['fleet_entry'] | map('extract', hostvars, 'fleet_address') | join(', ') }} } tcp dport 8443 accept"
+firewall_mgmt_tcp: [2222]
 
 # The relay port is open to the entries only (above), not to everyone.
 firewall_no_public_ports: true

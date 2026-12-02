@@ -12,8 +12,8 @@ remnawave_metrics_port: 3001                 # 127.0.0.1 only
 remnawave_admin_user: homelab
 remnawave_panel_domain: "{{ inventory_hostname }}.lab"
 
-# The fleet's shape. Hosts come from the inventory groups; addresses from ansible_host unless a
-# host sets fleet_public_address (what users and other nodes dial).
+# The fleet's shape. Hosts come from the inventory groups, addresses from fleet_address and
+# fleet_wg_ip (tasks/structure.yml); fleet_public_address, if set, is what users dial.
 remnawave_node_port: 2222
 remnawave_entry:
   port: 443

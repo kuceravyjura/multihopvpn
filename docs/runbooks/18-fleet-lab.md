@@ -12,7 +12,17 @@ subscription carries a real client through both hops. Lab only; production stays
 | `fleet-exit1`, `fleet-exit2` | `fleet_exit` | 1 vCPU, 1 GB each | .82, .83 | node: the relay's other end (8443) |
 
 (`homelab-vms/fleet-lab.psd1`, inventory group `fleet` in `inventories/home`.) About 5 GB of the
-PC's memory while running.
+PC's memory while running. Management addresses: the panel 10.98.0.1, entries 10.98.0.1x, exits
+10.98.0.2x, the controller (WSL) 10.98.0.2.
+
+## 0. Once: keys and the controller
+
+```bash
+scripts/fleet-secrets-init.sh     # CA keys and the hub's key -> group_vars/fleet/vault.yml (encrypted)
+scripts/fleet-controller.sh       # sudo: this WSL joins wg-fleet, trusts the host CA
+```
+Both refuse or skip what already exists. The CA keys are as sensitive as root on every fleet host:
+vault only. Losing them means rebuilding the fleet (every host trusts only them).
 
 ## 1. Build
 
@@ -20,16 +30,25 @@ PC's memory while running.
 .\homelab-vms\New-LabFleet.ps1 -Fleet .\homelab-vms\fleet-lab.psd1 -Recreate     # ~2.5 min
 ```
 ```bash
-for ip in 80 81 82 83; do ssh-keygen -R 192.168.0.$ip; done
+scripts/fleet-ssh-cert.sh                          # an 8-hour certificate for ops
 cd ansible
-ansible-playbook fleet.yml -e ansible_user=root -e ssh_permit_root_login=prohibit-password   # ~20 min
-ansible-playbook fleet.yml                    # as ops: only SSH hardening changes
-ansible-playbook fleet.yml --check            # 0 changes
-cd .. && scripts/fleet-client-test.sh         # "fleet client test: PASSED"
+ansible-playbook fleet.yml -e fleet_bootstrap=true # ~20 min: as root over the LAN
+ansible-playbook fleet.yml                         # as ops over wg-fleet: closes SSH on the LAN
+ansible-playbook fleet.yml --check                 # 0 changes
+cd .. && scripts/fleet-client-test.sh              # "fleet client test: PASSED"
 ```
+No `ssh-keygen -R` after a rebuild: the bootstrap trusts a new host's key once, in a throwaway
+file (`~/.ssh/known_hosts.fleet-bootstrap`); after that the host shows a certificate from the
+host CA, which `known_hosts` trusts for all of `10.98.0.*`.
 
 What the run does:
-- **Every host:** `common`, `hardening`, `firewall`, `docker_host` (Docker from Debian's packages).
+- **Every host:** `common`, `fleet_tunnel`, `hardening`, `ssh_ca`, `firewall`, `docker_host`.
+  - `fleet_tunnel`: `wg-fleet`. The panel is the hub (its key from the vault, so the controller's
+    side never changes); a node makes its own key, which never leaves it, and dials the panel.
+    The hub's peer list is built from every host in the run, so `fleet.yml` refuses `-l`.
+  - `ssh_ca`: trusts the user CA; a host certificate (names: host name, tunnel and LAN address),
+    signed on the controller with the vault's host CA, re-signed only when something differs or
+    30 days before expiry. After the bootstrap: `AuthorizedKeysFile none`.
 - **Panel** (`remnawave_panel`):
   - pinned images; secrets generated on the host (`/root/.homelab/remnawave-secrets.json`);
   - the first admin (`remnawave-admin.json`), then an API token for automation
@@ -41,30 +60,39 @@ What the run does:
     - squads `fleet-relay`, `fleet-users`;
     - the relay user, whose fixed UUID is the entries' credential at the exits;
     - the test user `fleet-test`;
-    - one node per host, one subscription host per entry.
+    - one node per host (the panel reaches its agent over wg-fleet), one subscription host per
+      entry.
   - Reality keys come from the panel's own x25519 tool, once, and are kept in
     `remnawave-fleet.json`. Anything the inventory does not name (other users, nodes, hosts) is
     left alone.
 - **Nodes** (`remnawave_node`): the agent with the panel's key, kept across runs
   (`remnawave_node_rekey: true` takes a fresh one).
 
-## 2. Firewall
+## 2. Access and firewall
+
+```bash
+ssh ops@10.98.0.1                               # the panel
+ssh -J ops@10.98.0.1 ops@10.98.0.11             # a node, through the panel
+```
+A certificate is needed (`scripts/fleet-ssh-cert.sh`, 8 hours); keys alone are refused.
 
 | Port | Open to |
 |---|---|
 | 443 on entries | everyone (users) |
 | 8443 on exits | the entries only |
-| 2222 (node agent) | the panel only: the agent listens on every address and has no bind setting |
+| UDP 51820 on the panel | everyone: the wg-fleet hub (WireGuard answers nothing without a key) |
+| 22 (SSH), 2222 (node agent) | wg-fleet only |
 | panel API 3000, metrics 3001 | nobody: 127.0.0.1 on the panel |
 
-The panel and the exits publish nothing to everyone, so they set `firewall_no_public_ports: true`
-(the firewall role otherwise stops on empty port lists).
+No public SSH, also no fallback on the entries: an open SSH port next to a site on 443 shows a
+censor's probe that this is an administered VPS, and a certificate does not protect against an
+sshd bug before login. A node whose tunnel is down is replaced, not repaired (ADR 0014).
 
 ## 3. Use the dashboard
 
 Over an SSH tunnel (it listens on the panel's 127.0.0.1):
 ```bash
-ssh -L 3000:127.0.0.1:3000 ops@192.168.0.80
+ssh -L 3000:127.0.0.1:3000 ops@10.98.0.1
 sudo cat /root/.homelab/remnawave-admin.json     # on the panel: the login
 ```
 Then `http://localhost:3000` in a browser. The backend expects a reverse proxy; behind none, the
@@ -82,3 +110,6 @@ nginx front with a certificate is the next step for a public subscription page).
 - 2026-12-02, from zero: build 20 min 49 s (four VMs, mostly Docker and images on one disk); second
   run only SSH hardening; `--check` 0 changes; client 5/5 through the chain; firewall as above
   (checked from the PC, the panel and the entry).
+- 2026-12-02, step 4 (wg-fleet, SSH certificates), from zero: bootstrap 20 min 47 s; second run
+  over the tunnel and `--check` 0 changes; client 5/5; from the LAN only 443 on the entry answers;
+  a key without a certificate, and root, are refused.
