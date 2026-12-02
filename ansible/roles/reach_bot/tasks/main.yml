@@ -48,9 +48,15 @@
            'key': item.item.key, 'title': item.item.title, 'endpoint_host': item.item.endpoint,
            'base': 'https://' ~ hostvars[item.item.host].wg_mgmt_ip ~ ':' ~ _s.webPort ~ (_s.webBasePath | regex_replace('/$', '')),
            'port_lo': hostvars[item.item.host].firewall_user_udp_range.split('-')[0],
-           'port_hi': hostvars[item.item.host].firewall_user_udp_range.split('-')[1]}] }}
+           'port_hi': hostvars[item.item.host].firewall_user_udp_range.split('-')[1],
+           'vless_tags': item.item.vless_tags | default(_vless_tags)}] }}
   vars:
     _s: "{{ dict(item.stdout_lines | map('split', '=', 1)) }}"
+    # The server's user VLESS inbounds, from the same list the build uses (xui_inbounds): every
+    # vless inbound except the relay hop. A new one in Ansible shows up in the bot by itself.
+    _vless_tags: >-
+      {{ hostvars[item.item.host].xui_inbounds | default([]) | selectattr('kind', 'match', 'vless')
+         | selectattr('relay', 'undefined') | map(attribute='tag') | list }}
   loop: "{{ _panel_settings.results }}"
   loop_control:
     label: "{{ item.item.key }}"

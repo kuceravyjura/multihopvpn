@@ -84,7 +84,7 @@ def make_panels():
         tok = os.environ.get(f"XUI_TOKEN_{p['key'].upper()}")
         if tok:
             panels[p["key"]] = xui_users.Panel(p["key"], p["title"], p["base"], tok, p["endpoint_host"],
-                                                int(p["port_lo"]), int(p["port_hi"]))
+                                                int(p["port_lo"]), int(p["port_hi"]), vless_tags=p.get("vless_tags", []))
     return panels
 
 
