@@ -2,7 +2,9 @@
 """Health check after a CI deploy (ADR 0012): the monitoring on Server 2 must agree all is well.
 
 Passes when every blackbox probe succeeds and no alert of severity warning or critical is firing
-(Watchdog and info alerts are ignored), checked over the management tunnel. Retries for a few
+(Watchdog and info alerts are ignored), checked over the management tunnel. A probe that could not
+run at all (its blackbox exporter down, or "Unknown module") has no probe_success, only a failed
+scrape (up == 0): that counts as failed too, or a missing probe would pass silently. Retries for a few
 minutes, because a deploy restarts exporters and alerts need their "for:" time to clear.
 Prints only counts and alert names (the repository's Actions logs are public).
 
@@ -25,6 +27,12 @@ def query(base, q):
 def check(base):
     probes = query(base, "probe_success")
     bad_probes = [p["metric"].get("probe", "?") for p in probes if p["value"][1] != "1"]
+    # Probe jobs Prometheus could not scrape: named by job, as they have no probe_success.
+    scrapes = query(base, 'up{job=~"probe_.*"}')
+    unscraped = sorted(s["metric"]["job"].removeprefix("probe_") + " (not scraped)"
+                       for s in scrapes if s["value"][1] != "1")
+    bad_probes += unscraped
+    probes = {p["metric"].get("probe", "?") for p in probes} | {u.split(" ")[0] for u in unscraped}
     alerts = query(base, 'ALERTS{alertstate="firing", severity=~"warning|critical"}')
     firing = sorted({a["metric"].get("alertname", "?") for a in alerts})
     return len(probes), bad_probes, firing
