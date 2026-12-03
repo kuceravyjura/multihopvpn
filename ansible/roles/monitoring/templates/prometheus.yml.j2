@@ -54,6 +54,9 @@ scrape_configs:
 {% endif %}
 {% for p in monitoring_probes %}
   - job_name: probe_{{ p.name }}
+{% if p.interval is defined %}
+    scrape_interval: {{ p.interval }}
+{% endif %}
     metrics_path: /probe
     params:
       module: [{{ p.module }}]

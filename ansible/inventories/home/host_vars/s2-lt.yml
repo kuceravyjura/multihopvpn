@@ -89,35 +89,43 @@ xui_exporter_enabled: true
 monitoring_xui_targets: [s1-msk, s2-lt]
 # Server 1's public services checked from Lithuania, Server 2's from Moscow (both directions of
 # the user path). Addresses and the domain come from the vault.
+# Cross-border probes run every 4 min, not 30 s (since 2026-12-04): fewer short connections
+# between the two addresses while Server 2's address is filtered from Russia. Keep it under 5 min:
+# Prometheus drops a value older than 5 min, and ci-health.py would then count the probe as failed.
 monitoring_probes:
-  - {name: s1-vless-8443, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:8443"}
-  - {name: s1-vless-11139, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:11139"}
+  - {name: s1-vless-8443, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:8443", interval: 4m}
+  - {name: s1-vless-11139, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:11139", interval: 4m}
   - name: s1-panel-cert
     prober: s2-lt
     module: https_reachable
     target: "https://{{ vault_s1_public_ip }}:6902/"
     cert: shortlived
-  - {name: s2-vless-8443, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:8443"}
-  - {name: s2-relay-1111, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:1111"}
-  - {name: s2-dot-853, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:853"}
+    interval: 4m
+  - {name: s2-vless-8443, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:8443", interval: 4m}
+  - {name: s2-relay-1111, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:1111", interval: 4m}
+  - {name: s2-dot-853, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:853", interval: 4m}
   - name: s2-doh
     prober: s1-msk
     module: doh
     target: "https://{{ vault_s2_domain }}:3452/dns-query?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE"
     cert: normal
+    interval: 4m
   - name: s2-decoy-site
     prober: s1-msk
     module: https_reachable
     target: "https://{{ vault_s2_domain }}/"
     cert: normal
+    interval: 4m
   # The relay's camouflage, probed from Moscow with the relay's name, as a censor would see it:
   # must be the fake site over TLS 1.3 + HTTP/2. A plain TCP check misses a broken target (ADR 0006).
   - name: s2-relay-camouflage
     prober: s1-msk
     module: reality_target
     target: "https://{{ vault_s2_domain }}:1111/"
+    interval: 4m
   # Real traffic through the relay (S1's relay-only local inbound), not just an open port: the
   # page must load and show it left from Server 2. Part of the deploy's health check (ci-health.py).
+  # Stays at 30 s: it rides the relay's existing connections and is the most important signal.
   - name: s1-relay-traffic
     prober: s1-msk
     module: relay_traffic
