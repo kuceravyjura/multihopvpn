@@ -21,6 +21,7 @@ kinds: vless-reality-tcp, vless-reality-xhttp, socks-local.
 Never touched: inbounds not in SPEC (users' WireGuard inbounds), any inbound's client list
 (except the one relay client a new relay inbound starts with), panel logins."""
 import argparse
+import base64
 import json
 import secrets
 import sqlite3
@@ -255,7 +256,8 @@ def facts(panel, spec_tags=None):
         if o.get("tag") == "warp" and o.get("protocol") == "wireguard":
             s = o["settings"]
             out["warp"] = {"address": s.get("address", []), "secret_key": s.get("secretKey", ""),
-                           "peer_public_key": (s.get("peers") or [{}])[0].get("publicKey", "")}
+                           "peer_public_key": (s.get("peers") or [{}])[0].get("publicKey", ""),
+                           "reserved": s.get("reserved") or []}
     return out
 
 
@@ -297,11 +299,19 @@ def warp(api, dry=False):
     """The WARP account; dry: never register a new one (check mode), report it instead."""
     have = facts(api)["warp"]
     if have and have.get("secret_key"):
+        if not have.get("reserved"):
+            # An account in the template from before reserved was kept: take it from the panel's
+            # stored WARP data (client_id), as the panel's own WARP button does.
+            data = api.call("/xray/warp/data", {}, form=True)
+            data = json.loads(data) if isinstance(data, str) and data else (data or {})
+            if data.get("private_key") == have["secret_key"]:
+                have["reserved"] = reserved_for(data.get("client_id"))
         return have
     # Registered before but not in the template yet: the panel keeps the account (warp/data) and
     # fetches its config from Cloudflare (warp/config). Reuse it instead of registering again.
     data = api.call("/xray/warp/data", {}, form=True)
     data = json.loads(data) if isinstance(data, str) and data else (data or {})
+    client_id = data.get("client_id")
     if data.get("private_key"):
         priv = data["private_key"]
         r = api.call("/xray/warp/config", {}, form=True)
@@ -309,7 +319,7 @@ def warp(api, dry=False):
         cfg = r.get("config", r)
     elif dry:
         print("would register a new WARP account", file=sys.stderr)
-        return {"address": [], "secret_key": "", "peer_public_key": "", "pending": True}
+        return {"address": [], "secret_key": "", "peer_public_key": "", "reserved": [], "pending": True}
     else:
         priv, pub = wg_keys()
         r = api.call("/xray/warp/reg", {"privateKey": priv, "publicKey": pub}, form=True)
@@ -319,7 +329,16 @@ def warp(api, dry=False):
     cfg = cfg.get("config", cfg)          # the account object holds the WireGuard part under "config"
     a = cfg["interface"]["addresses"]
     return {"address": [a["v4"] + "/32", a["v6"] + "/128"], "secret_key": priv,
-            "peer_public_key": cfg["peers"][0]["public_key"]}
+            "peer_public_key": cfg["peers"][0]["public_key"],
+            "reserved": reserved_for(cfg.get("client_id") or client_id)}
+
+
+def reserved_for(client_id):
+    """WARP's 'reserved' bytes: the account's client_id, base64-decoded (reservedFor in 3x-ui's
+    WarpModal.tsx). Cloudflare uses them to route the device's traffic."""
+    if not client_id:
+        return []
+    return list(base64.b64decode(client_id + "=" * (-len(client_id) % 4)))
 
 
 def test_outbound(api, tag):

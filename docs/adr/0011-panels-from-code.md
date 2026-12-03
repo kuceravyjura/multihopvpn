@@ -59,3 +59,17 @@ API tokens (also from the CLI: `x-ui setting -getApiToken`).
   copied into the vault by hand.
 - Proof wanted before production adopts it: two empty VMs become a working two-hop chain in one
   run, twice in a row; then `--check` shows no structural difference on Server 2 and Server 1.
+
+## Amendment 2026-12-03: WARP outbound in the panel's own shape
+
+The template wrote WARP as copied in November (`settings.domainStrategy: ForceIPv4`, MTU 1280, no
+`reserved`). Since Xray 26.9.30 that key is removed and silently ignored; the endpoint lookup is
+`streamSettings.sockopt.domainStrategy` (3x-ui 3.11.0, `buildWarpOutbound` in `WarpModal.tsx`).
+Xray could then resolve Cloudflare's endpoint over IPv6, and Server 2's half-configured IPv6
+dropped the handshake: its 8443 users had no IPv4 for about ten days, and a deploy that put the
+old shape back broke it again (2026-12-03). The lab never failed: no IPv6 at home.
+
+Now the template builds exactly the panel's shape (`sockopt` and `targetStrategy` `ForceIPv4v6`,
+MTU 1420, `reserved` = the account's `client_id` bytes, `noKernelTun`), the facts keep `reserved`,
+and a new registration derives it as the panel does. When 3x-ui is upgraded, compare this shape
+with that version's `buildWarpOutbound` first.

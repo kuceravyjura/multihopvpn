@@ -1,16 +1,23 @@
 {#- Xray template of the exit server (ADR 0011). xui_warp comes from the panel's own WARP
-    registration (kept once made): address (list), secret_key, peer_public_key. -#}
+    registration (kept once made): address (list), secret_key, peer_public_key, reserved.
+    The WARP outbound has exactly the shape 3x-ui 3.11's own WARP button builds
+    (buildWarpOutbound in WarpModal.tsx): since Xray 26.9.30 the endpoint lookup is set in
+    streamSettings.sockopt (settings.domainStrategy was removed and is ignored); without it Xray
+    may resolve Cloudflare's endpoint over IPv6, and Server 2's half-configured IPv6 swallowed the
+    handshake silently (2026-12-03). reserved = the bytes of the account's client_id. -#}
 {%- import 'xray-common.j2' as c -%}
 {
 "inbounds": [{{ c.api_inbound() }}],
 "outbounds": [
   {{ c.direct() }},
   {"tag": "warp", "protocol": "wireguard",
-   "settings": {"address": {{ xui_warp.address | to_json }}, "secretKey": "{{ xui_warp.secret_key }}",
-                "mtu": 1280, "workers": 2,
-                "noKernelTun": true, "domainStrategy": "ForceIPv4",
-                "peers": [{"publicKey": "{{ xui_warp.peer_public_key }}", "endpoint": "engage.cloudflareclient.com:2408",
-                           "allowedIPs": ["0.0.0.0/0", "::/0"], "keepAlive": 0}]}},
+   "streamSettings": {"sockopt": {"domainStrategy": "ForceIPv4v6"}},
+   "targetStrategy": "ForceIPv4v6",
+   "settings": {"mtu": 1420, "secretKey": "{{ xui_warp.secret_key }}",
+                "address": {{ xui_warp.address | to_json }},
+                "reserved": {{ xui_warp.reserved | default([]) | to_json }},
+                "peers": [{"publicKey": "{{ xui_warp.peer_public_key }}", "endpoint": "engage.cloudflareclient.com:2408"}],
+                "noKernelTun": true}},
   {"tag": "blocked", "protocol": "blackhole", "settings": {}}
 ],
 "routing": {
@@ -18,7 +25,8 @@
   "rules": [
     {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
 {% if xui_warp_inbounds %}
-    {"type": "field", "inboundTag": {{ xui_warp_inbounds | to_json }}, "ip": ["0.0.0.0/0"], "outboundTag": "warp"},
+    {"type": "field", "inboundTag": {{ xui_warp_inbounds | to_json }}, "ip": ["0.0.0.0/0"], "outboundTag": "warp",
+     "enabled": true},
 {% endif %}
     {{ c.tail_rules() }}
   ]
