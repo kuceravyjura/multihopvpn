@@ -1,0 +1,53 @@
+---
+# Renovate: update PRs for every pin (renovate.json). Replaces Dependabot.
+# Runs as a GitHub App of the owner's (not GITHUB_TOKEN): PRs made with GITHUB_TOKEN start no
+# workflows, so lint and plan would never run on them. The app is installed on this repo only.
+#   vars.RENOVATE_APP_CLIENT_ID        the app's Client ID (not a secret)
+#   secrets.RENOVATE_APP_PRIVATE_KEY   the app's private key (.pem), pasted by the owner
+# Each run gets an installation token that lasts 1 hour and is revoked at the end of the job.
+# Nothing merges by itself: every PR goes through lint, plan, lab-build and the deploy approval.
+name: renovate
+
+on:
+  schedule:
+    - cron: "17 4 * * *"   # daily; minimumReleaseAge (7 days) decides when a PR appears
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only log what would be done (no branches, PRs or issues)"
+        type: boolean
+        default: true
+
+# GITHUB_TOKEN itself is not used for anything.
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest   # GitHub-hosted: Renovate needs no access to the servers
+    timeout-minutes: 30
+    steps:
+      - name: App token for this repo only
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: Renovate
+        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5  # v48.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          renovate-version: 45.13.1
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"          # renovate.json is already in the repo
+          RENOVATE_REQUIRE_CONFIG: required     # without renovate.json, do nothing
+          RENOVATE_PLATFORM_COMMIT: enabled     # commits made through the API: signed, "Verified"
+          # A scheduled run is real; a manual run is a dry run unless the box is unticked.
+          RENOVATE_DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'full' || '' }}

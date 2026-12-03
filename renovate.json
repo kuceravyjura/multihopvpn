@@ -45,6 +45,18 @@
         "\\n\\w+_image: (?<depName>[a-z0-9./_-]+):(?<currentValue>[\\w.-]+)"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Renovate version the workflow runs (the action does not pin it by itself)",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/renovate\\.yml$/"
+      ],
+      "matchStrings": [
+        "renovate-version: (?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "ghcr.io/renovatebot/renovate"
     }
   ],
   "packageRules": [
@@ -73,7 +85,7 @@
       "allowedVersions": "<19"
     },
     {
-      "description": "Actions: minor and patch updates in one PR (as Dependabot did)",
+      "description": "Actions: minor and patch updates in one PR",
       "matchManagers": [
         "github-actions"
       ],
@@ -85,7 +97,7 @@
       "groupName": "actions"
     },
     {
-      "description": "Lint tools in one PR (as Dependabot did)",
+      "description": "Lint tools in one PR",
       "matchManagers": [
         "pip_requirements"
       ],
@@ -124,6 +136,13 @@
       "matchManagers": [
         "custom.regex"
       ]
+    },
+    {
+      "description": "Renovate itself: rides in the actions PR (it releases almost daily)",
+      "matchPackageNames": [
+        "ghcr.io/renovatebot/renovate"
+      ],
+      "groupName": "actions"
     }
   ]
 }
