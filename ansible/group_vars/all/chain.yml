@@ -42,6 +42,12 @@ xui_entry_inbounds:
   - tag: "inbound-127.0.0.1:10808"
     kind: socks-local
     port: 10808
+  # Local SOCKS that always goes through the relay (never directly): monitoring sends real traffic
+  # through it, so a relay that answers but carries nothing shows up (probe relay-traffic).
+  - tag: "{{ xui_relay_probe_tag }}"
+    kind: socks-local
+    port: 10809
+xui_relay_probe_tag: "inbound-127.0.0.1:10809"
 # Routing (templates/xray-entry.json.j2):
 # - DNS: AdGuard on the exit server over DoH, through the relay, as ClientID xui_dns_client_id;
 #   after 1.5 s without an answer, xui_dns_fallback directly (ADR 0004, runbook 05).

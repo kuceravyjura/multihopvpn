@@ -30,7 +30,8 @@ API tokens (also from the CLI: `x-ui setting -getApiToken`).
 **Code owns the structure, the panel owns the people, and keys are made on the server.**
 
 - **In code** (`host_vars`, no secrets): panel port, path and certificate; the *infrastructure*
-  inbounds (Server 1: user VLESS 8443 and XHTTP 11139, the local probe 10808; Server 2: relay 1111,
+  inbounds (Server 1: user VLESS 8443 and XHTTP 11139, the local probes 10808 (users'
+  routing) and 10809 (always the relay, ADR 0012 amendment); Server 2: relay 1111,
   user VLESS 8443) with their transport and camouflage settings; outbounds, routing and DNS as a
   template; the WARP exit; AdGuard's base configuration.
 - **Generated on first build, then kept:** Reality key pairs and short IDs, the relay UUID, the

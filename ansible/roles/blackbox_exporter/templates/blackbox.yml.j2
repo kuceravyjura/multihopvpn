@@ -54,6 +54,19 @@ modules:
       tls_config:
         min_version: TLS13
         insecure_skip_verify: true
+{% if blackbox_relay_expect | default('') | length > 0 %}
+  # Real traffic through the relay: an HTTPS page fetched via the entry server's local relay-only
+  # SOCKS inbound must come back, and show it left from the exit server (e.g. Cloudflare's trace
+  # "loc="). A relay that accepts connections but carries nothing fails here, not in tcp_connect.
+  relay_traffic:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      proxy_url: "socks5://127.0.0.1:{{ blackbox_relay_socks_port | default(10809) }}"
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp: ["{{ blackbox_relay_expect }}"]
+{% endif %}
   # An HTTPS service answers at all (panel root returns 404 by design); used for certificate expiry.
   https_reachable:
     prober: http
