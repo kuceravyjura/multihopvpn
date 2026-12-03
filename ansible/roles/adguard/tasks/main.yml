@@ -18,6 +18,9 @@
       Left as is; run with -e adguard_upgrade=true to change it.
   when: _adguard_present and _adguard_current != adguard_version and not adguard_upgrade
 
+# Install or upgrade so that a cut-off run leaves a state the next run finishes: the release is
+# unpacked beside the live folder and checked; on an upgrade only the binary is replaced, by one
+# rename (atomic), and AdGuard restarts at once. A missed restart is caught by "Running binary".
 - name: Install pinned AdGuard Home
   when: not _adguard_present or (adguard_upgrade and _adguard_current != adguard_version)
   block:
@@ -28,13 +31,53 @@
         checksum: "sha256:{{ adguard_sha256 }}"
         mode: "0600"
 
-    # The archive's top folder is AdGuardHome/, so it lands in /opt/AdGuardHome.
-    - name: Unpack to {{ adguard_dir }}
+    - name: Empty staging folder beside the live one
+      ansible.builtin.shell: rm -rf "{{ adguard_dir }}.new" && mkdir -m 0700 "{{ adguard_dir }}.new"
+      changed_when: true
+
+    # The archive's top folder is AdGuardHome/.
+    - name: Unpack there
       ansible.builtin.unarchive:
         src: "/root/AdGuardHome-{{ adguard_version }}.tar.gz"
-        dest: "{{ adguard_dir | dirname }}"
+        dest: "{{ adguard_dir }}.new"
         remote_src: true
-      notify: Restart AdGuard Home
+
+    - name: The unpacked binary is the pinned version
+      ansible.builtin.command: "{{ adguard_dir }}.new/AdGuardHome/AdGuardHome --version"
+      register: _adguard_staged
+      changed_when: false
+      failed_when: adguard_version not in _adguard_staged.stdout
+
+    # AdGuard may rewrite its config for the new version on start; this copy is the way back.
+    - name: Copy of the config before the change
+      ansible.builtin.command:
+        argv: [cp, -p, "{{ adguard_dir }}/AdGuardHome.yaml", "{{ adguard_dir }}/AdGuardHome.yaml.pre-{{ adguard_version }}"]
+        creates: "{{ adguard_dir }}/AdGuardHome.yaml.pre-{{ adguard_version }}"
+        removes: "{{ adguard_dir }}/AdGuardHome.yaml"
+
+    # Upgrade: the old binary stays as AdGuardHome.prev (a hard link), the new one replaces it in
+    # one rename. New server: the whole unpacked folder moves into place.
+    - name: Swap the new binary in
+      ansible.builtin.shell: |
+        set -e
+        d="{{ adguard_dir }}"
+        if [ -x "$d/AdGuardHome" ]; then
+          ln -f "$d/AdGuardHome" "$d/AdGuardHome.prev"
+          mv "$d.new/AdGuardHome/AdGuardHome" "$d/AdGuardHome"
+        elif [ -d "$d" ]; then
+          mv "$d.new/AdGuardHome/AdGuardHome" "$d/AdGuardHome"
+        else
+          mv "$d.new/AdGuardHome" "$d"
+        fi
+        rm -rf "$d.new"
+      changed_when: true
+
+    # Now, not as a handler at the end of the play: a cut-off run forgets pending handlers.
+    - name: Restart AdGuard Home on the new binary (upgrade)
+      ansible.builtin.systemd_service:
+        name: AdGuardHome
+        state: restarted
+      when: _adguard_present
 
     - name: Remove the downloaded archive
       ansible.builtin.file:
@@ -167,3 +210,21 @@
           ansible.builtin.systemd_service:
             name: AdGuardHome
             state: started
+
+# A process still running a replaced binary ("(deleted)") means a restart is owed, e.g. a run cut
+# off between the swap and the restart. Checked on every run.
+- name: Running binary is the installed one
+  ansible.builtin.shell: |
+    main=$(systemctl show -p MainPID --value AdGuardHome)
+    [ "${main:-0}" != 0 ] || exit 0
+    exe=$(readlink "/proc/$main/exe" || true)
+    [ "$exe" = "{{ adguard_dir }}/AdGuardHome" ] || echo "stale $exe"
+  register: _adguard_stale
+  changed_when: false
+  check_mode: false
+
+- name: Restart AdGuard Home that still runs an old binary
+  ansible.builtin.systemd_service:
+    name: AdGuardHome
+    state: restarted
+  when: _adguard_stale.stdout | length > 0

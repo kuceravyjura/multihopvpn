@@ -159,35 +159,35 @@ managed inbounds change through git; users stay with the bot and the panel. Undo
 `xui_config_enabled: false` in the host's settings. Live servers skip the WARP outbound test
 (lab only, `xui_verify_warp`).
 
-## Upgrading 3x-ui
+## Upgrading 3x-ui and AdGuard
 
-3x-ui is pinned (`roles/xui/defaults/main.yml`: `xui_version`, `xui_sha256`) and Ansible never changes
-an installed version unless asked (`-e xui_upgrade=true`). The panel role works only with that
-pinned version: if a panel runs anything else, it stops before reading or writing (tested
-2026-11-30 with a faked mismatch). Its API does change between releases (3.11 moved clients into
-their own table and broke adding VLESS clients the old way), so every upgrade is proven on the
-lab first. **Never use the panel's own "update" button**: the role would then stop on that server.
+Both are pinned in role defaults (`xui_tag` + `xui_sha256`, `adguard_version` + `adguard_sha256`),
+and since 2026-12-03 **a merged pin is upgraded by the next deploy** (`xui_upgrade` and
+`adguard_upgrade` default to true). The gate is everything before the merge. The panel role works
+only with the pinned 3x-ui: on a panel running anything else it stops before reading or writing.
+Its API does change between releases (3.11 moved clients into their own table), so every upgrade
+is proven on the lab first. **Never use the panels' own "update" buttons** (3x-ui's or AdGuard's):
+a deploy would put the pinned version back.
 
-1. **Pick the release** and read its notes. Its checksum, as GitHub reports it:
+1. **The PR.** Renovate opens it with tag and checksum changed together, 7 days after the
+   release (`renovate.json`). By hand, the checksum as GitHub reports it:
    ```bash
    gh api repos/MHSanaei/3x-ui/releases/tags/vX.Y.Z -q '.assets[] | select(.name=="x-ui-linux-amd64.tar.gz") | .digest'
    ```
-   Put version and checksum in `roles/xui/defaults/main.yml`; commit (production is untouched:
-   nothing upgrades without `xui_upgrade`).
-2. **Lab, from zero:** fresh VMs (section 2), build (section 2), check (section 3),
-   including the real client with both test-user configs.
-3. **Lab, the production path (an upgrade in place):** fresh VMs again, build with the old version
-   (`-e xui_version=<old> -e xui_sha256=<old>`), then
-   `ansible-playbook site.yml -l lab -e xui_upgrade=true`: the panel restarts on the new version,
-   the panel role runs, the client test must pass again. Fix whatever broke (as the `/clients/add`
-   and `uuid` changes in 3.11) and repeat.
-4. **Production, one server at a time**, Server 2 first, a fresh backup pulled home before:
-   ```bash
-   ansible-playbook site.yml -l s2-lt --tags xui -e xui_upgrade=true             # new version, panel restarts (seconds)
-   ansible-playbook site.yml -l s2-lt --tags xui_config --check -e xui_config_enabled=true   # no differences
-   ```
-   Probes green, the bot lists users; then Server 1 the same way. Until both are upgraded, the
-   panel role stops on the one still on the old version: expected.
+2. **Lab, from zero:** `lab-build` (home) on the PR's branch: builds with the new version and
+   sends a real client through the chain. Read the release notes meanwhile.
+3. **Merge, approve the deploy:** Server 2 first, its health check (including real traffic
+   through the relay, probe `s1-relay-traffic`), then Server 1. Each upgrade: the release is
+   unpacked beside the live one and checked, the database (`/etc/x-ui/x-ui.db.pre-<version>`) or
+   AdGuard's config (`AdGuardHome.yaml.pre-<version>`) is copied, the new release is swapped in
+   and restarted at once. The previous release stays as `/usr/local/x-ui.prev` /
+   `AdGuardHome.prev`.
+4. **A run cut off** (hoster outage, runner gone) heals on the next run: no `/usr/local/x-ui`
+   means "install again"; a process still running an old binary (`/proc/<pid>/exe` outside
+   `/usr/local/x-ui/`, or "(deleted)") is restarted. Tested in the lab 2026-12-03 for both.
+5. **The way back:** revert the PR and deploy; if the new version changed the database, stop
+   x-ui and copy `x-ui.db.pre-<version>` back first. One server by hand:
+   `-e xui_tag=v<old> -e xui_sha256=<old>`.
 5. **Undo:** a newer panel may have migrated its database, so going back means the old version
    *and* the database from the backup taken in step 4 (runbook 04), not only the old version.
 

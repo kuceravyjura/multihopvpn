@@ -17,9 +17,14 @@
   ansible.builtin.debug:
     msg: >-
       3x-ui {{ _xui_installed.stdout | trim }} is installed, pinned is {{ xui_version }}.
-      Left as is; run with -e xui_upgrade=true to change it.
+      Left as is (xui_upgrade is false here).
   when: _xui_present and (_xui_installed.stdout | trim) != xui_version and not xui_upgrade
 
+# Install or upgrade so that a run cut off at any point (hoster outage, runner gone) leaves a state
+# the next run notices and finishes: the new release is unpacked beside the live one, checked, then
+# swapped in with two renames and restarted at once. Between the renames there is no
+# /usr/local/x-ui, so `x-ui -v` fails and the next run installs again; between the swap and the
+# restart the old process runs from x-ui.prev, which "Running binaries" below catches.
 - name: Install pinned 3x-ui
   when: _xui_install | bool
   block:
@@ -36,18 +41,56 @@
         checksum: "sha256:{{ xui_sha256 }}"
         mode: "0600"
 
+    - name: Empty staging folder beside the live one
+      ansible.builtin.shell: rm -rf /usr/local/x-ui.new && mkdir -m 0755 /usr/local/x-ui.new
+      changed_when: true
+
     # The archive carries its builder's uid (1000), which on a new server is the first user
     # (ops): the panel's files must belong to root, who runs it.
-    - name: Unpack to /usr/local/x-ui
+    - name: Unpack there
       ansible.builtin.unarchive:
         src: "/root/x-ui-{{ xui_version }}.tar.gz"
-        dest: /usr/local
+        dest: /usr/local/x-ui.new
         remote_src: true
         owner: root
         group: root
-      # An upgrade replaces the files under a running panel: restart it, or the old version keeps
-      # running while the files already say the new one.
-      notify: Restart x-ui
+
+    - name: The unpacked panel is the pinned version
+      ansible.builtin.command: /usr/local/x-ui.new/x-ui/x-ui -v
+      register: _xui_staged
+      changed_when: false
+      failed_when: (_xui_staged.stdout | trim) != xui_version
+
+    # Files other roles put next to Xray (geodata's block list) and the panel's generated
+    # config.json: hard links, so they cost no space. From x-ui.prev if a cut-off swap left no
+    # live folder.
+    - name: Keep the files the release does not ship
+      ansible.builtin.shell: |
+        set -e
+        old=/usr/local/x-ui; [ -d "$old" ] || old=/usr/local/x-ui.prev
+        [ -d "$old/bin" ] || exit 0
+        for f in "$old"/bin/*; do
+          n=/usr/local/x-ui.new/x-ui/bin/$(basename "$f")
+          [ -e "$n" ] || { ln "$f" "$n"; echo "kept $(basename "$f")"; }
+        done
+      register: _xui_kept
+      changed_when: _xui_kept.stdout | length > 0
+
+    # 3x-ui migrates its database when the new version starts; this copy is the way back.
+    - name: Copy of the panel database before the change
+      ansible.builtin.command:
+        argv: [sqlite3, /etc/x-ui/x-ui.db, ".backup /etc/x-ui/x-ui.db.pre-{{ xui_version }}"]
+        creates: "/etc/x-ui/x-ui.db.pre-{{ xui_version }}"
+      when: _xui_present
+
+    # The previous release stays as x-ui.prev (one only) for a quick way back.
+    - name: Swap the new release in
+      ansible.builtin.shell: |
+        set -e
+        if [ -d /usr/local/x-ui ]; then rm -rf /usr/local/x-ui.prev; mv /usr/local/x-ui /usr/local/x-ui.prev; fi
+        mv /usr/local/x-ui.new/x-ui /usr/local/x-ui
+        rmdir /usr/local/x-ui.new
+      changed_when: true
 
     - name: Install the systemd unit shipped with the release
       ansible.builtin.copy:
@@ -57,7 +100,6 @@
         owner: root
         group: root
         mode: "0644"
-      notify: Restart x-ui
 
     - name: Install the x-ui management menu
       ansible.builtin.copy:
@@ -67,6 +109,14 @@
         owner: root
         group: root
         mode: "0755"
+
+    # Now, not as a handler at the end of the play: a cut-off run forgets pending handlers.
+    - name: Restart the panel on the new release (upgrade)
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: restarted
+        daemon_reload: true
+      when: _xui_present
 
     - name: Remove the downloaded archive
       ansible.builtin.file:
@@ -132,3 +182,24 @@
     state: started
     daemon_reload: true
   ignore_errors: "{{ ansible_check_mode }}"   # not really installed in --check
+
+# A process still running a replaced binary (x-ui.prev/..., or "(deleted)") means a restart is owed,
+# e.g. a run that was cut off between the swap and the restart. Checked on every run.
+- name: Running binaries are the installed ones
+  ansible.builtin.shell: |
+    main=$(systemctl show -p MainPID --value x-ui)
+    [ "${main:-0}" != 0 ] || exit 0
+    for p in $main $(pgrep -P "$main"); do
+      exe=$(readlink "/proc/$p/exe" || true)
+      case "$exe" in /usr/local/x-ui/*" (deleted)") echo "stale $exe" ;; /usr/local/x-ui/*|"") ;; *) echo "stale $exe" ;; esac
+    done
+  register: _xui_stale
+  changed_when: false
+  check_mode: false
+
+- name: Restart the panel that still runs an old binary
+  ansible.builtin.systemd_service:
+    name: x-ui
+    state: restarted
+    daemon_reload: true
+  when: _xui_stale.stdout | length > 0

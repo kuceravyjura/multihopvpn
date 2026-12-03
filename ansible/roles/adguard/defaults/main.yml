@@ -6,9 +6,10 @@ adguard_url: "https://github.com/AdguardTeam/AdGuardHome/releases/download/{{ ad
 adguard_sha256: "b4b01a5da971a67bc2458ba0fc075de1b356cf6a37843e900177f329777cc5db"
 adguard_dir: /opt/AdGuardHome
 
-# A different version already installed is left alone (and reported) unless this is true.
-# AdGuard can also update itself from its UI; this role does not fight that.
-adguard_upgrade: false
+# A merged pin is upgraded by the next deploy, as 3x-ui (decided 2026-12-03). So don't update
+# from AdGuard's own UI any more: a deploy puts the pinned version back. false: a different
+# installed version is left alone and reported.
+adguard_upgrade: true
 
 # Path on the control node to an AdGuardHome.yaml to restore, only when the host has none.
 # It holds the admin password hash and client names, so it comes from backups/, never git.
