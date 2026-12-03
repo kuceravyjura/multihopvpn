@@ -185,9 +185,18 @@ a deploy would put the pinned version back.
 4. **A run cut off** (hoster outage, runner gone) heals on the next run: no `/usr/local/x-ui`
    means "install again"; a process still running an old binary (`/proc/<pid>/exe` outside
    `/usr/local/x-ui/`, or "(deleted)") is restarted. Tested in the lab 2026-12-03 for both.
-5. **The way back:** revert the PR and deploy; if the new version changed the database, stop
-   x-ui and copy `x-ui.db.pre-<version>` back first. One server by hand:
-   `-e xui_tag=v<old> -e xui_sha256=<old>`.
+5. **After the restart** the role waits ~10 s and fails the run if the service did not stay up
+   (same process ID), so a release that won't start stops the deploy at once.
+6. **The way back.** New versions migrate their files on the first start, and old versions
+   refuse the result (lab 2026-12-03: AdGuard v0.107.71 on a v1.0.0 config, "unknown current
+   schema version 35", crash loop). So put the copy back **before** the old binary:
+   ```bash
+   systemctl stop AdGuardHome && cp -p /opt/AdGuardHome/AdGuardHome.yaml.pre-<new> /opt/AdGuardHome/AdGuardHome.yaml
+   systemctl stop x-ui        && cp -p /etc/x-ui/x-ui.db.pre-<new> /etc/x-ui/x-ui.db
+   ```
+   then revert the PR and deploy (or one server by hand: `-e adguard_version=v<old>
+   -e adguard_sha256=<old>`, `-e xui_tag=v<old> -e xui_sha256=<old>`). Changes made in the UI
+   or panel after the upgrade are lost with the copy; users made by the bot since then too.
 5. **Undo:** a newer panel may have migrated its database, so going back means the old version
    *and* the database from the backup taken in step 4 (runbook 04), not only the old version.
 

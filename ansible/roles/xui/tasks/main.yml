@@ -76,11 +76,12 @@
       register: _xui_kept
       changed_when: _xui_kept.stdout | length > 0
 
-    # 3x-ui migrates its database when the new version starts; this copy is the way back.
+    # 3x-ui migrates its database when the new version starts; this copy is the way back. Taken
+    # afresh each time: this step only runs while the old release is still in place.
     - name: Copy of the panel database before the change
       ansible.builtin.command:
         argv: [sqlite3, /etc/x-ui/x-ui.db, ".backup /etc/x-ui/x-ui.db.pre-{{ xui_version }}"]
-        creates: "/etc/x-ui/x-ui.db.pre-{{ xui_version }}"
+      changed_when: true
       when: _xui_present
 
     # The previous release stays as x-ui.prev (one only) for a quick way back.
@@ -116,6 +117,16 @@
         name: x-ui
         state: restarted
         daemon_reload: true
+      when: _xui_present
+
+    # Fail here, not in a later role: a release that won't start crash-loops while systemd says
+    # "activating". The way back: runbook 15, "Upgrading 3x-ui and AdGuard".
+    - name: The panel stays up on the new release
+      ansible.builtin.shell: |
+        sleep 3; p1=$(systemctl show -p MainPID --value x-ui)
+        sleep 7; p2=$(systemctl show -p MainPID --value x-ui)
+        [ "$(systemctl is-active x-ui)" = active ] && [ "$p1" != 0 ] && [ "$p1" = "$p2" ]
+      changed_when: false
       when: _xui_present
 
     - name: Remove the downloaded archive
