@@ -114,6 +114,23 @@ exit's relay inbound carried the traffic. Earlier runs found: VMs still booting 
 `curl` missing on the runner, WireGuard MTU too big for WSL (client test uses 1200), and the
 zramswap restart failing once on the 512 MB VM under memory pressure (the handler now retries).
 
+## Update PRs (`renovate.yml`, since 2026-12-03; replaced Dependabot)
+Renovate runs daily on a GitHub-hosted runner (it needs no access to the servers) and opens PRs
+for every pin listed in `renovate.json`: actions, lint tools, 3x-ui, AdGuard, the Actions runner,
+acme.sh, Docker images, and Renovate's own version. The issue "Updates (Renovate)" lists what is
+waiting, held back or failed; ticking a box there makes the next run act on it.
+
+- **Identity:** a GitHub App of the owner's, installed on this repository only. GITHUB_TOKEN is
+  not used: PRs made with it start no workflows, so lint and plan would not run on them.
+  Variable `RENOVATE_APP_CLIENT_ID`, secret `RENOVATE_APP_PRIVATE_KEY` (repository settings).
+  App permissions (repository): Contents, Pull requests, Issues, Workflows, Commit statuses,
+  Checks: read and write; Administration, Dependabot alerts: read. Nothing expires; to revoke,
+  delete the app's private key or uninstall the app.
+- **Manual run:** Actions → renovate → Run workflow. The box "dry run" is ticked by default:
+  it only logs what it would do. Untick it for a real run.
+- **Nothing merges by itself.** A 3x-ui or AdGuard PR also needs `lab-build` on its branch
+  (the PR text says so); merging it upgrades the servers on the next deploy (runbook 15).
+
 ## Open
 - **Branch protection** for `main`: force pushes and deletions blocked (suggested); requiring pull
   requests and passing checks is a later decision.
