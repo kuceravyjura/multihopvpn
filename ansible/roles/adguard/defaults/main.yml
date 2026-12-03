@@ -1,5 +1,6 @@
 ---
 # Pinned AdGuard Home release. The digest is the one GitHub's release API reports.
+# renovate: datasource=github-release-attachments depName=AdguardTeam/AdGuardHome
 adguard_version: "v0.107.71"
 adguard_url: "https://github.com/AdguardTeam/AdGuardHome/releases/download/{{ adguard_version }}/AdGuardHome_linux_amd64.tar.gz"
 adguard_sha256: "b4b01a5da971a67bc2458ba0fc075de1b356cf6a37843e900177f329777cc5db"

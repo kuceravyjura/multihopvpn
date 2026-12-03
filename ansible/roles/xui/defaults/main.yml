@@ -1,6 +1,10 @@
 ---
 # Pinned 3x-ui release. The digest is the one GitHub's release API reports for the asset.
-xui_version: "3.11.0"
+# Renovate updates xui_tag and xui_sha256 together (renovate.json): the tag keeps GitHub's "v",
+# because Renovate finds the release by it.
+# renovate: datasource=github-release-attachments depName=MHSanaei/3x-ui
+xui_tag: "v3.11.0"
+xui_version: "{{ xui_tag | regex_replace('^v', '') }}"
 xui_url: "https://github.com/MHSanaei/3x-ui/releases/download/v{{ xui_version }}/x-ui-linux-amd64.tar.gz"
 xui_sha256: "0ddfa4702f595442e2962acd81addc768fdacaa4ff2672c971a0463dae744916"
 

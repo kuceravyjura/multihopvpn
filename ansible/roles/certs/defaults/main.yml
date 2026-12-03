@@ -15,6 +15,9 @@ certs_name: "{{ certs_domain if certs_mode in ['domain', 'selfsigned'] and certs
 
 # acme.sh, pinned like 3x-ui (GitHub's tag archive and its SHA-256). Releases only: its own
 # auto-upgrade (turned off in tasks/acme.yml) would install the master branch.
+# Renovate bumps the version only: a tag archive has no published digest, so the PR says to
+# update certs_acme_sha256 by hand (a stale one fails the download, nothing installs).
+# renovate: datasource=github-tags depName=acmesh-official/acme.sh sha256=manual
 certs_acme_version: "3.1.7"
 certs_acme_sha256: "1b674f31aab8844e0ed770d4a5907a777d259f58b476c5f9334cc846832081e7"
 certs_acme_home: /root/.acme.sh
