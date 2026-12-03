@@ -92,6 +92,8 @@ the decoy site on the exit, Russia's block list, then `xui_config`:
 - Relay: from vm-entry, `curl --socks5-hostname 127.0.0.1:10808 https://telegram.org/` → 200, and the
   exit panel's inbound-1111 traffic counter grows (both VMs share the home address, so the
   public IP cannot tell the paths apart).
+- Relay-only path: `curl --socks5-hostname 127.0.0.1:10809 https://www.cloudflare.com/cdn-cgi/trace` → 200;
+  with the exit's panel stopped it must fail (10809 never leaves directly).
 - WARP: exit panel → Xray → outbound `warp` → test (or `POST /panel/api/xray/testOutbound`):
   `warp: on`. The build itself ends with this test (`xui_apply.py test warp`, retried for up to
   3 min): the panel's test often fails its first tries, most likely because it opens a second

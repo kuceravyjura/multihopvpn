@@ -46,6 +46,8 @@ firewall_extra_rules:
 # Phase 6: probes Server 2 from Moscow (scraped by Server 2's Prometheus over wg-mgmt), and
 # watches Server 2's monitoring itself: if it is gone, push to ntfy.sh (Telegram is IP-blocked here).
 blackbox_enabled: true
+# Probe relay-traffic: Cloudflare's trace fetched through the relay must show the exit's country.
+blackbox_relay_expect: "loc=LT"
 watcher_enabled: true
 watcher_targets:
   - {name: server2-prometheus, url: "http://10.99.0.12:9090"}

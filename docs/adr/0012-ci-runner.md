@@ -67,3 +67,16 @@ Whichever option:
   and tunnel peer (one Ansible run), rotate the vault password, `wsl --unregister homelab-ci`.
 - Later: a Windows scheduled task (admin) that resets the lab checkpoints on request, so the
   from-zero build can run unattended.
+
+## Amendment 2026-12-03: the health check sends real traffic through the relay
+
+Before, the deploy's health check knew the relay only as an open port (`s2-relay-1111`) and a
+correct camouflage (`s2-relay-camouflage`): a relay that accepts connections but carries nothing
+(a 3x-ui or Xray upgrade changing the inbound, a key mismatch) passed both, and the deploy went on
+to Server 1. Now Server 1 has a second local SOCKS inbound, `127.0.0.1:10809`, that always goes
+through the relay (never directly), and its blackbox exporter fetches Cloudflare's trace page
+through it (probe `s1-relay-traffic`, module `relay_traffic`): it must answer and show Server 2's
+country. It runs all the time, so a broken relay also raises `ProbeFailed`. Proven in the lab:
+stopping the exit's panel turns the probe to 0 at once, starting it turns it back to 1, and the
+users' path (10808) is unaffected. Upgrades of 3x-ui or AdGuard still pass `lab-build` (a real
+client through the chain) before they merge.

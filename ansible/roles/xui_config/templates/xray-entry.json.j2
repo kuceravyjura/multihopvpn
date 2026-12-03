@@ -25,6 +25,8 @@
   "balancers": [],
   "rules": [
     {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+    {"type": "field", "ruleTag": "Monitoring: the relay probe always goes through the relay",
+     "inboundTag": ["{{ xui_relay_probe_tag }}"], "outboundTag": "{{ xui_relay_tag }}"},
 {% if xui_relay.dns_name != xui_relay.address %}
     {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to Server 2 (by name)", "inboundTag": ["dns-module"],
      "domain": ["full:{{ xui_relay.dns_name }}"], "outboundTag": "{{ xui_relay_tag }}"},
