@@ -17,7 +17,8 @@ Phase 3 asks for "everything in Ansible". Two parts don't fit that literally:
 - **Ansible owns the software, backups own the state.** The `xui` and `adguard` roles install a pinned
   release (sha256 checked) and restore `x-ui.db` / `AdGuardHome.yaml` from a backup **only when the
   host has none**. They never overwrite a live database or config. A different installed version is
-  reported, not changed, unless `-e xui_upgrade=true` / `-e adguard_upgrade=true`.
+  reported, not changed, unless `-e xui_upgrade=true` / `-e adguard_upgrade=true` (since
+  2026-12-03 both default to true: a merged pin upgrades on deploy, runbook 15).
 - The `backup` role takes a consistent SQLite online backup plus configs and certificates every
   night; `Backup-Vps.ps1` pulls a fresh one home over the tunnel. A restore onto any other host
   switches off the panel's node links (they hold API tokens for the real servers), so a copy can
