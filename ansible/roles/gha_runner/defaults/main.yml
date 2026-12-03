@@ -1,7 +1,9 @@
 ---
 # GitHub Actions self-hosted runner for this repository (ADR 0012), pinned like 3x-ui: a new release
 # is picked in code (version + checksum from GitHub's release API), then rolled out.
-gha_runner_version: "2.338.2"     # 2026-10-26
+# renovate: datasource=github-release-attachments depName=actions/runner
+gha_runner_tag: "v2.338.2"
+gha_runner_version: "{{ gha_runner_tag | regex_replace('^v', '') }}"
 gha_runner_sha256: "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40"
 gha_runner_url: >-
   https://github.com/actions/runner/releases/download/v{{ gha_runner_version

@@ -1,0 +1,129 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Update PRs for every pinned version (roadmap 2, item 4b). Nothing merges by itself; release binaries go through lab-build first.",
+  "extends": [
+    "config:recommended"
+  ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "dependencyDashboard": true,
+  "dependencyDashboardTitle": "Updates (Renovate)",
+  "automerge": false,
+  "labels": [
+    "dependencies"
+  ],
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 5,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Release binaries in role defaults: the tag and the sha256 of one release file, updated together",
+      "managerFilePatterns": [
+        "/^ansible/roles/[^/]+/defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-release-attachments) depName=(?<depName>\\S+)\\n\\w+_(?:version|tag): \"(?<currentValue>[^\"]+)\"[^\\n]*\\n(?:[^\\n]*\\n)*?\\w+_sha256: \"(?<currentDigest>[a-f0-9]{64})\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Release pins without a published digest (tag archives): the version only",
+      "managerFilePatterns": [
+        "/^ansible/roles/[^/]+/defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) sha256=manual\\n\\w+_version: \"(?<currentValue>[^\"]+)\""
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Docker images in role defaults (name:tag)",
+      "managerFilePatterns": [
+        "/^ansible/roles/[^/]+/defaults/main\\.yml$/"
+      ],
+      "matchStrings": [
+        "\\n\\w+_image: (?<depName>[a-z0-9./_-]+):(?<currentValue>[\\w.-]+)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "ansible-core 2.22 needs Python >= 3.13 on the controller; lint and WSL run 3.12",
+      "matchPackageNames": [
+        "ansible-core"
+      ],
+      "allowedVersions": "<2.22"
+    },
+    {
+      "description": "Lint runs the controller's Python (3.12, WSL and the runner); move both together",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "python"
+      ],
+      "allowedVersions": "<3.13"
+    },
+    {
+      "description": "A new PostgreSQL major needs a data upgrade: by hand (raise this limit after it), never as a routine PR",
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "Actions: minor and patch updates in one PR (as Dependabot did)",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "actions"
+    },
+    {
+      "description": "Lint tools in one PR (as Dependabot did)",
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "groupName": "lint tools"
+    },
+    {
+      "description": "Release binaries on the servers: lab first",
+      "matchDatasources": [
+        "github-release-attachments",
+        "github-tags"
+      ],
+      "prBodyNotes": [
+        "**Before merging:** run `lab-build` (home) on this branch: it installs this version from zero and sends a real client through the chain. Merging deploys it after your approval (runbook: upgrades)."
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ]
+    },
+    {
+      "description": "acme.sh: the checksum is not updated by Renovate",
+      "matchDepNames": [
+        "acmesh-official/acme.sh"
+      ],
+      "prBodyNotes": [
+        "**Checksum by hand:** `curl -sL https://github.com/acmesh-official/acme.sh/archive/refs/tags/{{{newVersion}}}.tar.gz | sha256sum` → `certs_acme_sha256` in this branch."
+      ]
+    },
+    {
+      "description": "Remnawave fleet images: lab only so far (ADR 0014)",
+      "matchDatasources": [
+        "docker"
+      ],
+      "prBodyNotes": [
+        "**Lab:** run `scripts/fleet-build.sh` on this branch before merging."
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ]
+    }
+  ]
+}

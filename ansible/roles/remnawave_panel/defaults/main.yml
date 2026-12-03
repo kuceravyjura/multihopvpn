@@ -3,7 +3,7 @@
 # code, tested in the lab (fleet.yml), then rolled out. Versions as proven by the spike.
 remnawave_backend_image: remnawave/backend:3.4.11
 remnawave_postgres_image: postgres:18.4
-remnawave_valkey_image: valkey/valkey:9-alpine
+remnawave_valkey_image: valkey/valkey:9.2.1-alpine   # exact: a floating tag changes with no PR
 
 remnawave_dir: /opt/remnawave
 remnawave_state_dir: /root/.homelab          # backed up nightly (role backup)
