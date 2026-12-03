@@ -21,3 +21,8 @@ updates:
     groups:
       lint-tools:
         patterns: ["*"]
+    ignore:
+      # ansible-core 2.22 needs Python >= 3.13 on the controller; lint and WSL run 3.12 (#22).
+      # Remove when the controller moves to Python 3.13.
+      - dependency-name: ansible-core
+        versions: [">=2.22"]
