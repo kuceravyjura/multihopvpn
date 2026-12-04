@@ -100,6 +100,32 @@
         xui_facts: "{{ (_xui_facts.stdout | from_json) | combine({'warp': _xui_warp.stdout | from_json}) }}"
       no_log: true
 
+    # Management through the relay listens on this server's wg-mgmt address: at boot the panel must
+    # start after that address exists, or Xray (the relay included) fails until it does.
+    - name: The panel starts after wg-mgmt (reverse-tunnel listeners)
+      when: xui_reverse_clients | length > 0
+      block:
+        - name: Drop-in folder
+          ansible.builtin.file:
+            path: /etc/systemd/system/x-ui.service.d
+            state: directory
+            mode: "0755"
+
+        - name: Drop-in
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/x-ui.service.d/20-after-wg-mgmt.conf
+            content: |
+              # Managed by Ansible (role: xui_config). Xray listens on the wg-mgmt address (roadmap 4.7).
+              [Unit]
+              After=wg-quick@{{ wg_mgmt_interface }}.service
+            mode: "0644"
+          register: _xui_after_wg
+
+        - name: Reload systemd (no restart needed, it matters at the next boot)
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+          when: _xui_after_wg is changed
+
     - name: Inbounds and template
       ansible.builtin.include_tasks: apply.yml
 

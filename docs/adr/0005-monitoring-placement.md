@@ -55,7 +55,9 @@ After Server 2's address was filtered from Russia (see ADR 0001's amendment):
   over wg-mgmt between two servers abroad and pushes to ntfy.sh. With `watcher_enabled: false`
   the role now removes a watcher installed before.
 - **Server 3 is scraped** (node exporter) from Server 2.
-- **Server 1 is not scraped for now** (its alerts stay firing until then): Server 2 can't reach it.
-  Planned: reach Server 1's exporters and panel API through the relay (Server 2 → Server 3 →
-  relay → Server 1, Server 1 only opening outgoing connections). Roadmap 4.7.
+- **Server 1 is scraped through the relay** (since 2026-12-04, evening): Server 2 → wg-mgmt →
+  Server 3 (ports 19100, 19115, 19116, 19117, 16902) → a VLESS reverse tunnel that Server 1 opens
+  itself → Server 1's own exporters and panel API. Server 1 only opens outgoing connections. The
+  bot manages Server 1's users the same way. Switch: `xui_reverse_exit` on the entry
+  (`group_vars/all/chain.yml`); design and lab notes in `docs/research/monitoring-through-relay.md`.
 - Server 1's relay probe expects the exit's country, now `NL`.

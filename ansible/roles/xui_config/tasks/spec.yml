@@ -35,6 +35,27 @@
     xui_relay: "{{ xui_relays | first }}"
   no_log: true
 
+# Management through the relay (roadmap 4.7). The exit creates the client "reverse-<entry>" on its
+# relay inbound; until it has (run the exit first), the entry has no tunnel and says so.
+- name: The reverse tunnel to the exit (management through the relay)
+  when: xui_role == 'entry' and xui_reverse_exit | length > 0
+  vars:
+    _relay: "{{ xui_relays | selectattr('host', 'equalto', xui_reverse_exit) | first | default({}) }}"
+    _exit: "{{ hostvars[xui_reverse_exit] }}"
+    _spec: "{{ _exit.xui_inbounds | selectattr('relay', 'defined') | selectattr('relay') | first }}"
+    _have: "{{ ((xui_facts_exits | default({}))[xui_reverse_exit] | default(_exit.xui_facts)).inbounds[_spec.tag] }}"
+    _client: "{{ _have.clients | selectattr('email', 'equalto', 'reverse-' ~ inventory_hostname) | first | default({}) }}"
+  ansible.builtin.set_fact:
+    xui_reverse: "{{ _relay | combine({'uuid': _client.id}) if (_relay and _client) else {} }}"
+  no_log: true
+
+- name: No reverse tunnel yet
+  when: xui_role == 'entry' and xui_reverse_exit | length > 0 and not xui_reverse
+  ansible.builtin.debug:
+    msg: >-
+      {{ xui_reverse_exit }} has no client reverse-{{ inventory_hostname }} yet, or is not one of this
+      entry's exits (xui_exit_hosts): run {{ xui_reverse_exit }} first. No tunnel this run.
+
 - name: The exit server's WARP account (kept once registered)
   when: xui_role == 'exit'
   ansible.builtin.set_fact:

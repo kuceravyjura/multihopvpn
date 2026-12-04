@@ -160,9 +160,23 @@ def build(spec, have=None, keygen=None):
         clients = [{"id": str(uuid.uuid4()), "email": spec.get("relay_client", "relay"), "flow": "", "enable": True,
                     "limitIp": 0, "totalGB": 0, "expiryTime": 0, "tgId": "", "subId": secrets.token_hex(8),
                     "comment": "relay from the entry server", "reset": 0}] if spec.get("relay") else []
+        clients += [reverse_client(e) for e in spec.get("reverse_clients", [])]
     return {"port": spec["port"], "protocol": "vless", "listen": "", "tag": spec["tag"],
             "settings": {"clients": clients, "decryption": "none", "encryption": "none"},
             "stream": stream, "sniffing": sniffing(spec)}
+
+
+def reverse_client(email):
+    """A client that only carries a VLESS reverse tunnel (roadmap 4.7): Xray's `reverse` field makes
+    its connections register the tunnel and refuses them as a normal proxy. Tag = email."""
+    return {"id": str(uuid.uuid4()), "email": email, "flow": "", "enable": True, "limitIp": 0, "totalGB": 0,
+            "expiryTime": 0, "tgId": 0, "subId": secrets.token_hex(8), "reverse": {"tag": email},
+            "comment": "reverse tunnel: the entry server's management through the relay", "reset": 0}
+
+
+def missing_reverse(spec, cur):
+    have = {c.get("email") for c in (cur or {}).get("settings", {}).get("clients", [])}
+    return [e for e in spec.get("reverse_clients", []) if e not in have]
 
 
 # --- comparing ----------------------------------------------------------------------------------
@@ -233,6 +247,8 @@ def plan(spec, panel):
         d = diff(view(cur), view(build(s, cur)))
         if d:
             changes.append(("update", s, cur, d))
+        for e in missing_reverse(s, cur):
+            changes.append(("client", s, cur, [f"new reverse-tunnel client {e}"]))
     if spec.get("template") is not None:
         d = diff(norm(ours(panel.template())), norm(ours(spec["template"])))
         if d:
@@ -287,6 +303,10 @@ def apply(spec, api):
                                                      "settings": {**cur["stream"].get("realitySettings", {}).get("settings", {}),
                                                                   "fingerprint": s.get("fingerprint", "chrome")}}}}
             api.call(f"/inbounds/update/{cur['id']}", to_api(merged, cur))
+        elif what == "client":
+            for e in missing_reverse(s, cur):
+                api.call("/clients/add", {"client": reverse_client(e), "inboundIds": [cur["id"]]})
+            restart = True      # a reverse client is taken up when Xray starts (lab, 2026-12-04)
         elif what == "template":
             api.call("/xray/update", {"xraySetting": json.dumps(spec["template"], indent=2)}, form=True)
             restart = True

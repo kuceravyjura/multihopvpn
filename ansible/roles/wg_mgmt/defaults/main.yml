@@ -5,5 +5,9 @@
 wg_mgmt_private_key: "{{ vault_wg_mgmt_private_keys[inventory_hostname] }}"
 wg_mgmt_behind_nat: false
 wg_mgmt_keepalive: 25
+# A peer that sets wg_mgmt_no_keepalive (in its host_vars) gets no keepalive from hosts behind NAT:
+# nothing goes to it while the tunnel is idle. For servers in Russia (2026-12-04): a packet from
+# abroad every 25 s is a clear pattern. Fine where that server never starts a connection to the
+# host behind NAT (the PC always starts them); the first packet after a pause waits for a handshake.
 # Hosts this one gets no peer with (checked on both sides: listing a pair once is enough).
 wg_mgmt_skip_peers: []

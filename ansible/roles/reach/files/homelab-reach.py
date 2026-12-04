@@ -13,7 +13,8 @@ Paths:
   user     through a local proxy inbound of this server's Xray, so the panel's routing rules
            apply exactly as for a VPN user (Server 1 only: relay list, DNS, direct)
 
-Schedule: the watched list every `interval` s on every path, except the direct path when
+Schedule: the watched list about every `interval` s on every path (random pause of 60-140 % of it,
+sites in a new random order each round, so the traffic has no fixed beat), except the direct path when
 `direct_interval` is set (Server 1): then the direct path runs rarely (about every
 `direct_interval` s, +-20 %, random order, random 20-120 s pauses), so the server doesn't look
 like a censorship probe. Its last results are kept in the state directory across restarts.
@@ -129,11 +130,16 @@ def refresh_loop():
         def run(site):
             for p, proxy in fast.items():
                 _store(site, p, check_once_more(site, proxy))
+        sites = list(CFG["sites"])
+        random.shuffle(sites)                   # no fixed order of destinations
         with ThreadPoolExecutor(3) as ex:
-            list(ex.map(run, CFG["sites"]))
+            list(ex.map(run, sites))
         with _lock:
             _state["last_run"] = time.time()
-        time.sleep(max(30, CFG.get("interval", 600) - (time.time() - start)))
+        # No fixed beat either: 60-140 % of the interval (6-14 min for 10 min). The stale alert
+        # allows an hour (ReachAgentDown).
+        pause = CFG.get("interval", 600) * random.uniform(0.6, 1.4)
+        time.sleep(max(30, pause - (time.time() - start)))
 
 
 def direct_loop():

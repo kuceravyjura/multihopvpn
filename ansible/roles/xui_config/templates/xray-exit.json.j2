@@ -7,7 +7,23 @@
     handshake silently (2026-12-03). reserved = the bytes of the account's client_id. -#}
 {%- import 'xray-common.j2' as c -%}
 {
-"inbounds": [{{ c.api_inbound() }}],
+{#- Management through the relay (roadmap 4.7): for each entry with a reverse tunnel to this exit,
+    a listener per port on this server's wg-mgmt address (port + xui_reverse_port_offset); what
+    arrives goes back through the tunnel to the entry's own wg-mgmt address and the original port.
+    Reachable from the other servers abroad and the PC over wg-mgmt, never from the internet. -#}
+{%- set _rev = [] -%}
+{%- for e in xui_reverse_clients -%}
+{%-   set h = e | regex_replace('^reverse-', '') -%}
+{%-   for p in hostvars[h].xui_reverse_ports -%}
+{%-     set _ = _rev.append({'client': e, 'tag': e ~ '-' ~ p, 'port': (p | int) + (xui_reverse_port_offset | int),
+                             'to': hostvars[h].wg_mgmt_ip, 'to_port': p | int}) -%}
+{%-   endfor -%}
+{%- endfor %}
+"inbounds": [{{ c.api_inbound() }}
+{%- for r in _rev %},
+  {"tag": "{{ r.tag }}", "listen": "{{ wg_mgmt_ip }}", "port": {{ r.port }}, "protocol": "tunnel",
+   "settings": {"address": "{{ r.to }}", "port": {{ r.to_port }}, "network": "tcp"}}
+{%- endfor %}],
 "outbounds": [
   {{ c.direct() }},
   {"tag": "warp", "protocol": "wireguard",
@@ -24,6 +40,11 @@
   "domainStrategy": "AsIs",
   "rules": [
     {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+{% for e in xui_reverse_clients %}
+    {"type": "field", "ruleTag": "Management through the relay: back to {{ e | regex_replace('^reverse-', '') }}",
+     "inboundTag": {{ _rev | selectattr('client', 'equalto', e) | map(attribute='tag') | list | to_json }},
+     "outboundTag": "{{ e }}"},
+{% endfor %}
 {% if xui_warp_inbounds %}
     {"type": "field", "inboundTag": {{ xui_warp_inbounds | to_json }}, "ip": ["0.0.0.0/0"], "outboundTag": "warp",
      "enabled": true},

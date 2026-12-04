@@ -46,7 +46,9 @@
     _bot_panels: >-
       {{ _bot_panels | default([]) + [{
            'key': item.item.key, 'title': item.item.title, 'endpoint_host': item.item.endpoint,
-           'base': 'https://' ~ hostvars[item.item.host].wg_mgmt_ip ~ ':' ~ _s.webPort ~ (_s.webBasePath | regex_replace('/$', '')),
+           'base': 'https://' ~ hostvars[hostvars[item.item.host].mgmt_reach_host].wg_mgmt_ip ~ ':'
+                   ~ ((_s.webPort | int) + (hostvars[item.item.host].mgmt_reach_offset | int))
+                   ~ (_s.webBasePath | regex_replace('/$', '')),
            'port_lo': hostvars[item.item.host].firewall_user_udp_range.split('-')[0],
            'port_hi': hostvars[item.item.host].firewall_user_udp_range.split('-')[1],
            'vless_tags': item.item.vless_tags | default(_vless_tags)}] }}

@@ -1,6 +1,7 @@
 # Research: Server 1's monitoring and management through the relay (roadmap 4.7)
 
-Status: research, 2026-12-04. Nothing built yet. Next step: lab (`vm-entry` = Server 1, `vm-exit` = Server 3).
+Status: **built and live 2026-12-04** (lab first: `vm-entry` = Server 1, `vm-exit` = Server 3). See
+"What the lab showed" at the end; the open questions below are answered there.
 
 ## Goal
 
@@ -74,3 +75,21 @@ Server 3 is already the relay's exit; Server 2 ↔ Server 3 has a wg-mgmt peer s
 The same tunnel could also carry SSH (port 22) and the panel's web UI, so the owner reaches
 Server 1 even if wg-mgmt from the PC gets filtered. Two doors: wg-mgmt from the PC (first) and
 the relay through Server 3 (second).
+
+## What the lab showed (2026-12-04)
+
+1. **3x-ui keeps the `reverse` field** on a client (added with `/panel/api/clients/add`); Xray sees
+   it after the next restart, so `xui_apply.py` restarts Xray after adding one. The panel wants
+   `tgId` as a number.
+2. **One tunnel, many ports:** the destination travels with each request, so the exit has one
+   `tunnel` inbound per port (port + 10000) and all of them go into the same tunnel.
+3. **Mux:** works with the relay's own XHTTP + xmux settings unchanged.
+4. **Freedom blocks every target of reverse-tunnel traffic by default** ("blocked target …
+   blackholing"); `finalRules` must allow the entry's own address and ports. That is the second
+   lock next to the routing rule; a port not listed (SSH, 22) stayed closed in the test.
+5. **Xray refuses duplicate `ruleTag`s** (the whole config fails to load): each rule gets its own.
+6. **The target is the entry's wg-mgmt address,** not 127.0.0.1: the exporters listen there.
+7. **Boot order:** Xray on the exit listens on wg-mgmt, so x-ui gets `After=wg-quick@wg-mgmt`
+   (drop-in `20-after-wg-mgmt.conf`); the panel also retries a failed Xray every 2 s.
+8. A variable that uses `hostvars` cannot itself be read through `hostvars` from another host:
+   `mgmt_reach_host` holds a host name, and each consumer looks up its wg-mgmt address.

@@ -8,6 +8,8 @@ wg_mgmt_public_key: "r8IL5n2yvluSiRN1VGoxabllHRtGXwCISCLvUzlhM2A="
 # No wg-mgmt peer with Server 2 (since 2026-12-04): Server 2's address is filtered from Russia, and
 # the only connection between the two servers is the relay (stealth). The PC reaches both directly.
 wg_mgmt_skip_peers: [s2-lt]
+# The PC sends this server no keepalives (roles/wg_mgmt/defaults): nothing from abroad while idle.
+wg_mgmt_no_keepalive: true
 
 # A 1 GB swap file already exists; zram would only add a second swap layer.
 zram_enabled: false
@@ -82,6 +84,9 @@ xui_public_address: "{{ vault_s1_public_ip }}"
 # opening connections to the listed address. When no exit is alive, relayed traffic leaves directly
 # from here, through zapret (xui_exit_hosts, roles/xui_config/defaults).
 xui_exit_host: s3-nl
+# Management through the relay (roadmap 4.7): Server 2's Prometheus and the bot reach this server's
+# exporters and panel API through Server 3 and a VLESS reverse tunnel this server opens itself.
+xui_reverse_exit: s3-nl
 
 # Certificate for the server's IP address (Let's Encrypt, 6 days, ADR 0013): issued by the 3x-ui
 # installer's acme.sh before the role existed; the role adopted it and keeps the installer's paths.

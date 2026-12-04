@@ -14,6 +14,7 @@ rule_files:
   - /etc/prometheus/rules/*.yml
 
 scrape_configs:
+  # Hosts with a reverse tunnel (roadmap 4.7) are reached through their exit (mgmt_reach_host), port + mgmt_reach_offset.
   - job_name: prometheus
     static_configs:
       - targets: ['{{ prometheus_listen }}']
@@ -25,7 +26,7 @@ scrape_configs:
   - job_name: node
     static_configs:
 {% for h in monitoring_node_targets %}
-      - targets: ['{{ hostvars[h].wg_mgmt_ip }}:9100']
+      - targets: ['{{ hostvars[hostvars[h].mgmt_reach_host].wg_mgmt_ip }}:{{ 9100 + (hostvars[h].mgmt_reach_offset | int) }}']
         labels:
           host: {{ h }}
 {% endfor %}
@@ -35,7 +36,7 @@ scrape_configs:
     scrape_interval: 60s
     static_configs:
 {% for h in monitoring_xui_targets %}
-      - targets: ['{{ hostvars[h].wg_mgmt_ip }}:{{ hostvars[h].xui_exporter_port | default(9117) }}']
+      - targets: ['{{ hostvars[hostvars[h].mgmt_reach_host].wg_mgmt_ip }}:{{ (hostvars[h].xui_exporter_port | default(9117) | int) + (hostvars[h].mgmt_reach_offset | int) }}']
         labels:
           host: {{ h }}
 {% endfor %}
@@ -46,7 +47,7 @@ scrape_configs:
     scrape_interval: 60s
     static_configs:
 {% for h in monitoring_reach_targets %}
-      - targets: ['{{ hostvars[h].wg_mgmt_ip }}:{{ hostvars[h].reach_port | default(9116) }}']
+      - targets: ['{{ hostvars[hostvars[h].mgmt_reach_host].wg_mgmt_ip }}:{{ (hostvars[h].reach_port | default(9116) | int) + (hostvars[h].mgmt_reach_offset | int) }}']
         labels:
           host: {{ h }}
 {% endfor %}
@@ -72,5 +73,5 @@ scrape_configs:
       - target_label: instance
         replacement: {{ p.name }}
       - target_label: __address__
-        replacement: {{ hostvars[p.prober].wg_mgmt_ip }}:{{ hostvars[p.prober].blackbox_port | default(9115) }}
+        replacement: {{ hostvars[hostvars[p.prober].mgmt_reach_host].wg_mgmt_ip }}:{{ (hostvars[p.prober].blackbox_port | default(9115) | int) + (hostvars[p.prober].mgmt_reach_offset | int) }}
 {% endfor %}
