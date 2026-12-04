@@ -20,7 +20,7 @@ AllowedIPs = {{ p.wg_mgmt_ip }}/32
 {%     if p.wg_mgmt_endpoint is defined %}
 Endpoint = {{ p.wg_mgmt_endpoint }}
 {%     endif %}
-{%     if wg_mgmt_behind_nat %}
+{%     if wg_mgmt_behind_nat and not (p.wg_mgmt_no_keepalive | default(false)) %}
 PersistentKeepalive = {{ wg_mgmt_keepalive }}
 {%     endif %}
 

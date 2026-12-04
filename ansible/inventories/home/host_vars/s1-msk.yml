@@ -8,6 +8,8 @@ wg_mgmt_public_key: "r8IL5n2yvluSiRN1VGoxabllHRtGXwCISCLvUzlhM2A="
 # No wg-mgmt peer with Server 2 (since 2026-12-04): Server 2's address is filtered from Russia, and
 # the only connection between the two servers is the relay (stealth). The PC reaches both directly.
 wg_mgmt_skip_peers: [s2-lt]
+# The PC sends this server no keepalives (roles/wg_mgmt/defaults): nothing from abroad while idle.
+wg_mgmt_no_keepalive: true
 
 # A 1 GB swap file already exists; zram would only add a second swap layer.
 zram_enabled: false

@@ -1,8 +1,23 @@
 ---
 # "reload" runs `wg syncconf`: peers change without dropping the tunnel
 # Ansible may be connected through. An Address change needs a manual restart.
-- name: Reload wg-mgmt
+- name: Reload wg-mgmt (wg syncconf)
+  listen: Reload wg-mgmt
   ansible.builtin.service:
     name: "wg-quick@{{ wg_mgmt_interface }}"
     state: reloaded
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# `wg syncconf` leaves a peer's old keepalive in place when the config no longer has one:
+# set it to 0 for the peers that get none (wg_mgmt_no_keepalive), so the change takes effect now.
+- name: Keepalive off for the peers that get none
+  listen: Reload wg-mgmt
+  ansible.builtin.command:
+    argv: [wg, set, "{{ wg_mgmt_interface }}", peer, "{{ hostvars[item].wg_mgmt_public_key }}", persistent-keepalive, "0"]
+  loop: >-
+    {{ groups['wg_mgmt'] | difference([inventory_hostname] + wg_mgmt_skip_peers)
+       | select('in', hostvars) | map('extract', hostvars) | selectattr('wg_mgmt_no_keepalive', 'defined')
+       | selectattr('wg_mgmt_no_keepalive') | map(attribute='inventory_hostname') | list
+       if wg_mgmt_behind_nat else [] }}
+  changed_when: true
   ignore_errors: "{{ ansible_check_mode }}"
