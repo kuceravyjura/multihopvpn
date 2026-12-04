@@ -13,7 +13,8 @@ monitoring_node_targets: []
 monitoring_reach_targets: []   # hosts running the reach agent (role "reach")
 monitoring_xui_targets: []     # hosts running the 3x-ui traffic exporter (role "xui_exporter")
 # Probes: {name, prober (inventory host running blackbox), module, target, cert: normal|shortlived,
-# interval (optional, e.g. 4m; default the global 30 s; keep it under 5m, see s2-lt.yml)}
+# interval (optional, e.g. 4m; default the global 30 s; keep it under 5m, see s2-lt.yml),
+# paused (optional, true: kept in the list but not run)}
 monitoring_probes: []
 
 alertmanager_listen: 127.0.0.1:9093
