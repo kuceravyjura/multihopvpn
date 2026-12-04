@@ -1,0 +1,30 @@
+---
+- name: Watcher installed here?
+  ansible.builtin.stat:
+    path: /etc/systemd/system/homelab-watcher.timer
+  register: _watcher_timer
+
+- name: Stop and remove it
+  when: _watcher_timer.stat.exists
+  block:
+    - name: Stop the timer
+      ansible.builtin.systemd_service:
+        name: homelab-watcher.timer
+        enabled: false
+        state: stopped
+      ignore_errors: "{{ ansible_check_mode }}"
+
+    - name: Remove its files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/homelab-watcher.timer
+        - /etc/systemd/system/homelab-watcher.service
+        - /usr/local/sbin/homelab-watcher
+        - /etc/homelab-watcher.json
+        - /etc/homelab-watcher.env
+
+    - name: Forget the units
+      ansible.builtin.systemd_service:
+        daemon_reload: true

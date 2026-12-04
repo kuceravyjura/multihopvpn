@@ -49,6 +49,9 @@ devices until re-imported. WireGuard stays the default for users who find VLESS 
 | 4.3 | Server 2's certificates from certbot to the `certs` role | open |
 | 4.4 | Clean-ups after the 2026-11-22 incident (old databases, copies, acme.sh entries) | after 2026-12-06 |
 | 4.5 | Three stale relay clients on an old camouflage name | on hold |
+| 4.6 | **Second door to Server 1:** admin access (SSH, panel) through the relay as well, so a filtered wg-mgmt path from the PC does not lock the owner out. wg-mgmt from the PC stays the first door | open, low priority |
+| 4.7 | **Server 1 monitoring through the relay:** Server 2 reaches Server 1's exporters and panel API via Server 3 and the relay (Xray reverse proxy or similar); lab first. Brings back Server 1's metrics, alerts and the bot's user management there | open, next |
+| 4.8 | CI plan/deploy name their hosts (`s2-lt s1-msk`): add Server 3 | open |
 
 ## 5. Extras (not planned yet)
 
@@ -62,5 +65,11 @@ Recorded here as it happens, as in [roadmap 1](archive/roadmap-1.md#where-the-pl
 - **Lab VMs are made by PowerShell, not Terraform** (2026-12-01): the Hyper-V Terraform provider
   is unmaintained and needed WinRM, a stored password and administrator rights. Terraform stays
   for clouds only ([ADR 0014](adr/0014-fleet.md)).
+- **Server 2 filtered from Russia; Server 3 is the exit** (2026-12-04): new connections from
+  Server 1 to Server 2's address are dropped since 2026-12-03. A new server (Server 3, Netherlands)
+  was built from code as a restore drill and became the relay's exit behind a balancer that falls
+  back to direct (zapret). New rule: between Russia and abroad, only the VLESS relay (ADR 0001 and
+  0005 amendments). Server 2 stays for users abroad and for the users' backup profiles. State on
+  the day: [status 2026-12-04](status/2026-12-04-state-and-drift.md).
 - **WireGuard users get MTU 1280** (2026-12-02): with the client's default 1420, big packets were
   dropped on narrower paths; text loaded, photos did not ([ADR 0010](adr/0010-users-from-telegram.md)).

@@ -5,3 +5,5 @@
 wg_mgmt_private_key: "{{ vault_wg_mgmt_private_keys[inventory_hostname] }}"
 wg_mgmt_behind_nat: false
 wg_mgmt_keepalive: 25
+# Hosts this one gets no peer with (checked on both sides: listing a pair once is enough).
+wg_mgmt_skip_peers: []

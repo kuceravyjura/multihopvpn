@@ -1,0 +1,55 @@
+---
+# Server 3 · Netherlands · Debian 13 · 1 vCPU / 1 GB · since 2026-12-04
+# The hidden exit: only Server 1's relay connects to it. No user profiles point here, no probes from
+# Moscow, no wg-mgmt peer with Server 1 (Server 2's address got filtered from Russia after users in
+# Russia connected to it directly, 2026-12-03). Built from code alone as a restore drill.
+#
+# First runs (only root exists, wg-mgmt not up yet), over the public address:
+#   ansible-playbook site.yml -l s3-nl -e ansible_host=<public IP> -e ansible_user=root \
+#     -e ssh_permit_root_login=prohibit-password -e firewall_ssh_public=true
+# Then add this host as a peer in the PC's WireGuard app (win-home) and run plainly (over wg-mgmt).
+
+wg_mgmt_ip: 10.99.0.13
+wg_mgmt_endpoint: "{{ vault_s3_public_ip }}:{{ wg_mgmt_port }}"
+wg_mgmt_public_key: "yXrtyYi6D3PB8dddx93kVY8u9SuHT85G6P0m5OqdtG4="
+wg_mgmt_skip_peers: [s1-msk]       # only the relay crosses between Server 1 and this server
+
+zram_enabled: true                 # 967 MB of memory
+zram_size_mb: 256
+
+firewall_enabled: true
+firewall_ssh_public: false         # SSH over wg-mgmt only (true on the first runs, see above)
+firewall_public_tcp:
+  - 80      # certificate issue/renewal (HTTP-01) and the decoy site's redirect
+  - 443     # decoy site: the relay's camouflage (ADR 0006)
+  - 1111    # the relay from Server 1
+firewall_mgmt_tcp:
+  - 3000    # AdGuard web UI
+  - 6903    # 3x-ui panel (xui_panel_port, group xray_exit)
+
+# Certificate for the server's own domain (acme.sh, HTTP-01; nginx stops for a few seconds).
+certs_enabled: true
+certs_domain: "{{ vault_s3_domain }}"
+
+# AdGuard from its template: Server 1's DNS (DoH through the relay, ClientID srv1-moscow).
+# DoT/DoQ/DoH ports stay closed to the internet: nobody but the relay uses this server.
+adguard_enabled: true
+adguard_from_template: true
+adguard_doh_via_nginx: true
+
+decoy_enabled: true
+decoy_domain: "{{ vault_s3_domain }}"
+decoy_doh_port: 3452
+
+dns_identity_enabled: false
+
+# Watches Server 2's monitoring (dead man's switch, ADR 0005); took over from Server 1 on
+# 2026-12-04, over wg-mgmt between two servers outside Russia. Pushes to ntfy.sh if it is gone.
+watcher_enabled: true
+watcher_targets:
+  - {name: server2-prometheus, url: "http://10.99.0.12:9090"}
+
+# Panel structure from code (ADR 0011, group xray_exit): relay inbound 1111 and the design's 8443
+# (8443 stays closed in the firewall: no direct users here).
+xui_config_enabled: true
+xui_public_address: "{{ vault_s3_public_ip }}"

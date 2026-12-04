@@ -15,6 +15,7 @@ All admin access goes through the WireGuard tunnel `homelab-mgmt` (Windows) / `w
 |---|---|---|
 | Server 1 (Moscow) | 10.99.0.11 | `ssh vps1` (= `ops@10.99.0.11`, key `~/.ssh/id_ed25519`) |
 | Server 2 (Lithuania) | 10.99.0.12 | `ssh vps2` (= `ops@10.99.0.12`) |
+| Server 3 (Netherlands, hidden exit) | 10.99.0.13 | `ssh vps3` (= `ops@10.99.0.13`) |
 | staging VM | 10.99.0.21 / {{ staging_ip }} | `ssh ops@{{ staging_ip }}` (LAN) |
 | home PC (WSL control node) | 10.99.0.1 | - |
 | home PC (Windows) | 10.99.0.2 | - |
@@ -25,8 +26,10 @@ All admin access goes through the WireGuard tunnel `homelab-mgmt` (Windows) / `w
 |---|---|---|
 | 3x-ui Server 1 | {{ s1_panel }} | Bitwarden: "3x-ui Server 1" |
 | 3x-ui Server 2 | {{ s2_panel }} | Bitwarden: "3x-ui Server 2" |
+| 3x-ui Server 3 | {{ s3_panel }} | made by the build: `/root/.homelab/xui-panel.json` on Server 3 (copy to Bitwarden "3x-ui Server 3") |
 | Subscriptions S1 / S2 | {{ s1_sub }} / {{ s2_sub }} | (no login) |
 | AdGuard Home | http://10.99.0.12:3000 (tunnel only; :3452 shows the decoy site) | Bitwarden: "AdGuard Home" |
+| AdGuard Home Server 3 (Server 1's DNS) | http://10.99.0.13:3000 (tunnel only) | made by the build: `/root/.homelab/adguard.json` on Server 3 (copy to Bitwarden "AdGuard Home Server 3") |
 | Prometheus | http://10.99.0.12:9090 (tunnel, no login) | - |
 | Grafana | http://127.0.0.1:3000 (home PC; desktop shortcut "Homelab" wakes it) | vault `vault_grafana_admin_password` |
 | ntfy watcher topic | https://ntfy.sh/{{ ntfy_topic }} | the topic itself is the secret |
@@ -38,12 +41,14 @@ All admin access goes through the WireGuard tunnel `homelab-mgmt` (Windows) / `w
 |---|---|
 | Server 1 | {{ s1_ip }}: vless 8443/tcp, 11139/tcp; WireGuard inbounds (UDP, see panel) |
 | Server 2 | {{ s2_ip }} / {{ s2_domain }}: vless 8443, relay 1111, decoy site 443, DoH {{ s2_domain }}:3452/dns-query, DoT 853, WireGuard (UDP, see panel) incl. 51820 (former wg-easy users) |
+| Server 3 | {{ s3_ip }} / {{ s3_domain }}: relay 1111 (Server 1 only, no user profiles), decoy site 443, certificate renewal 80 |
 
 ## Break-glass (tunnel down)
 
 1. **Provider web console** of the server (VNC). Credentials: Bitwarden "VPS provider S1/S2".
 2. **Dead-man switch:** after any firewall change the firewall unloads itself after 20 min unless
-   disarmed; then public SSH works: `ssh vps1-pub` / `ssh vps2-pub` ({{ s1_ip }} / {{ s2_ip }}).
+   disarmed; then public SSH works: `ssh vps1-pub` / `ssh vps2-pub` / `ssh vps3-pub`
+   ({{ s1_ip }} / {{ s2_ip }} / {{ s3_ip }}).
 3. **Cross-server panel access:** on a VPN profile of Server 1 you can open Server 2's panel
    ({{ s2_panel }}), and vice versa.
 

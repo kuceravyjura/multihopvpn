@@ -1,15 +1,17 @@
 ---
 # Build xui_spec (what xui_apply.py compares and applies) from the group_vars description.
-# Needs xui_facts of this host; an entry server also needs the exit host's xui_facts.
+# Needs xui_facts of this host; an entry server also needs each exit host's xui_facts
+# (xui_facts_exits by host, read in this run; or the exit's own xui_facts for an offline compare).
 
-- name: The exit server's relay, as the entry server's outbound sees it
+- name: The exit servers' relays, as the entry server's outbounds see them (primary first)
   when: xui_role == 'entry'
   vars:
-    _exit: "{{ hostvars[xui_exit_host] }}"
+    _exit: "{{ hostvars[item] }}"
     _spec: "{{ _exit.xui_inbounds | selectattr('relay', 'defined') | selectattr('relay') | first }}"
-    _have: "{{ (xui_facts_exit | default(_exit.xui_facts)).inbounds[_spec.tag] }}"
-  ansible.builtin.set_fact:
-    xui_relay:
+    _have: "{{ ((xui_facts_exits | default({}))[item] | default(_exit.xui_facts)).inbounds[_spec.tag] }}"
+    _relay:
+      host: "{{ item }}"
+      tag: "{{ xui_relay_tag }}-{{ item }}"
       address: "{{ _exit.xui_public_address }}"
       port: "{{ _spec.port }}"
       uuid: "{{ (_have.clients | selectattr('email', 'equalto', _spec.relay_client) | first).id }}"
@@ -19,6 +21,19 @@
       path: "{{ _have.path }}"
       # The name the entry uses for the exit (DoH, routing); its address where it has no domain.
       dns_name: "{{ _exit.decoy_domain | default('', true) or _exit.xui_public_address }}"
+  ansible.builtin.set_fact:
+    xui_relays: "{{ ([] if ansible_loop.first else xui_relays) + [_relay] }}"
+  loop: "{{ xui_exit_hosts }}"
+  loop_control:
+    extended: true
+    label: "{{ item }}"
+  no_log: true
+
+- name: The primary exit (DNS, the relay probe)
+  when: xui_role == 'entry'
+  ansible.builtin.set_fact:
+    xui_relay: "{{ xui_relays | first }}"
+  no_log: true
 
 - name: The exit server's WARP account (kept once registered)
   when: xui_role == 'exit'

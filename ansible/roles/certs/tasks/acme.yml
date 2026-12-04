@@ -65,12 +65,18 @@
   when: _certs_cron.rc != 0
   changed_when: true
 
+# The hooks free port 80 from nginx (the decoy site). acme.sh saves them for every renewal. On a new
+# server this role runs before decoy_site installs nginx (found in the 2026-12-04 drill: a plain
+# "systemctl stop nginx" failed and acme.sh gave up), so they act only where nginx exists; where it
+# does, a failure to start it again still fails the renewal loudly.
 - name: Issue the certificate (if there is none)
   ansible.builtin.command:
     argv: "{{ [certs_acme_home ~ '/acme.sh', '--issue', '--home', certs_acme_home, '--server', 'letsencrypt',
                '-d', certs_name, '--keylength', 'ec-256', '--standalone']
               + (['--certificate-profile', 'shortlived'] if certs_mode == 'ip' else [])
-              + (['--pre-hook', 'systemctl stop nginx', '--post-hook', 'systemctl start nginx'] if certs_stop_nginx else []) }}"
+              + (['--pre-hook', 'if systemctl cat nginx >/dev/null 2>&1; then systemctl stop nginx; fi',
+                  '--post-hook', 'if systemctl cat nginx >/dev/null 2>&1; then systemctl start nginx; fi']
+                 if certs_stop_nginx else []) }}"
     creates: "{{ certs_acme_home }}/{{ certs_name }}_ecc/fullchain.cer"
   notify: [Restart certificate readers, Reload certificate readers]
 

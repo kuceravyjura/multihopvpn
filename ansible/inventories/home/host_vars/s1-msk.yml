@@ -5,6 +5,9 @@
 wg_mgmt_ip: 10.99.0.11
 wg_mgmt_endpoint: "{{ vault_s1_public_ip }}:{{ wg_mgmt_port }}"
 wg_mgmt_public_key: "r8IL5n2yvluSiRN1VGoxabllHRtGXwCISCLvUzlhM2A="
+# No wg-mgmt peer with Server 2 (since 2026-12-04): Server 2's address is filtered from Russia, and
+# the only connection between the two servers is the relay (stealth). The PC reaches both directly.
+wg_mgmt_skip_peers: [s2-lt]
 
 # A 1 GB swap file already exists; zram would only add a second swap layer.
 zram_enabled: false
@@ -43,14 +46,15 @@ firewall_mgmt_tcp:
 firewall_extra_rules:
   - 'ip saddr {{ vault_s2_public_ip }} tcp dport 6902 accept'
 
-# Phase 6: probes Server 2 from Moscow (scraped by Server 2's Prometheus over wg-mgmt), and
-# watches Server 2's monitoring itself: if it is gone, push to ntfy.sh (Telegram is IP-blocked here).
+# Phase 6: probes from Moscow (scraped by Server 2's Prometheus). Since 2026-12-04 the probes to
+# Server 2 are paused and nothing here crosses the border except the relay.
 blackbox_enabled: true
-# Probe relay-traffic: Cloudflare's trace fetched through the relay must show the exit's country.
-blackbox_relay_expect: "loc=LT"
-watcher_enabled: true
-watcher_targets:
-  - {name: server2-prometheus, url: "http://10.99.0.12:9090"}
+# Probe relay-traffic: Cloudflare's trace fetched through the relay must show the exit's country
+# (Server 3, Netherlands, since 2026-12-04). Through zapret instead it shows RU and fails: right.
+blackbox_relay_expect: "loc=NL"
+# The watcher of Server 2's monitoring moved to Server 3 (2026-12-04): from here it was WireGuard
+# across the border every minute. The role removes it from this host.
+watcher_enabled: false
 
 # Reachability agent (ADR 0007): direct from Moscow, and the "user" path through this panel's own
 # routing via the local probe inbound 127.0.0.1:10808 (scripts/xui-local-probe-inbound.py).
@@ -73,6 +77,11 @@ firewall_user_udp_range: "20000-29999"
 # runbook 15). Routing, relay list and camouflage change through git, not clicks.
 xui_config_enabled: true
 xui_public_address: "{{ vault_s1_public_ip }}"
+# The relay goes to Server 3 since 2026-12-04 (the hidden exit); Server 2's address is filtered from
+# Russia. Not Server 2 as a second exit while that lasts: the balancer's observatory would keep
+# opening connections to the listed address. When no exit is alive, relayed traffic leaves directly
+# from here, through zapret (xui_exit_hosts, roles/xui_config/defaults).
+xui_exit_host: s3-nl
 
 # Certificate for the server's IP address (Let's Encrypt, 6 days, ADR 0013): issued by the 3x-ui
 # installer's acme.sh before the role existed; the role adopted it and keeps the installer's paths.

@@ -1,7 +1,8 @@
 ---
-# Dead man's switch for the monitoring itself (phase 6). Runs on Server 1 and checks that
-# Server 2's Prometheus is alive, evaluating rules and connected to Alertmanager. If not, it
-# pushes to ntfy.sh directly from Moscow (Telegram's API is IP-blocked there).
+# Dead man's switch for the monitoring itself (phase 6). Checks that the monitoring server's
+# Prometheus is alive, evaluating rules and connected to Alertmanager; if not, it pushes to ntfy.sh.
+# Ran on Server 1 until 2026-12-04, on Server 3 since (no checks across the Russian border).
+# false = the role removes a watcher installed before.
 watcher_enabled: false
 # [{name, url}] - Prometheus base URLs, reached over wg-mgmt.
 watcher_targets: []

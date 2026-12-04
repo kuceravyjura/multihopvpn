@@ -167,6 +167,61 @@
             name: AdGuardHome
             state: started
 
+# AdGuard serves plain DNS on 53 (all addresses). systemd-resolved's stub listener holds
+# 127.0.0.53:53 on Debian 13 cloud images and Ubuntu, and AdGuard then fails to start. Server 2 had
+# it switched off by hand in resolved.conf; a new server gets a drop-in. Only where no file says so.
+- name: Is systemd-resolved running
+  ansible.builtin.command: systemctl is-active systemd-resolved  # noqa: command-instead-of-module
+  register: _adguard_resolved
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Is its stub listener already off
+  ansible.builtin.shell: >-
+    grep -rqsE '^\s*DNSStubListener\s*=\s*no' /etc/systemd/resolved.conf /etc/systemd/resolved.conf.d/
+  register: _adguard_stub_off
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _adguard_resolved.stdout == 'active'
+
+- name: Free port 53 for AdGuard
+  when: _adguard_resolved.stdout == 'active' and _adguard_stub_off.rc != 0
+  block:
+    # Without the stub, a resolv.conf pointing at 127.0.0.53 would leave the server without DNS.
+    - name: Server's own DNS from resolved's upstream list, not the stub
+      ansible.builtin.file:
+        src: /run/systemd/resolve/resolv.conf
+        dest: /etc/resolv.conf
+        state: link
+        force: true
+
+    - name: Drop-in folder for systemd-resolved
+      ansible.builtin.file:
+        path: /etc/systemd/resolved.conf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Stub listener off (drop-in)
+      ansible.builtin.copy:
+        dest: /etc/systemd/resolved.conf.d/homelab-adguard.conf
+        content: |
+          # Managed by Ansible (role: adguard). AdGuard Home serves DNS on port 53.
+          [Resolve]
+          DNSStubListener=no
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Restart systemd-resolved now (AdGuard starts next)
+      ansible.builtin.systemd_service:
+        name: systemd-resolved
+        state: restarted
+      ignore_errors: "{{ ansible_check_mode }}"
+
 - name: Check for the service unit
   ansible.builtin.stat:
     path: /etc/systemd/system/AdGuardHome.service

@@ -5,6 +5,8 @@
 wg_mgmt_ip: 10.99.0.12
 wg_mgmt_endpoint: "{{ vault_s2_public_ip }}:{{ wg_mgmt_port }}"
 wg_mgmt_public_key: "fAIEK4OQy+cTdUTWSL/8ijL+tH8h2JWOyCNhcE+y00Y="
+# No wg-mgmt peer with Server 1 (since 2026-12-04; see s1-msk.yml): only the relay crosses.
+wg_mgmt_skip_peers: [s1-msk]
 
 common_ip_forward: false           # wg-easy (Docker) retired 2026-11-30; Xray's WireGuard runs in userspace
 
@@ -78,7 +80,7 @@ dns_identity_enabled: false
 blackbox_enabled: true
 monitoring_enabled: true
 monitoring_env: prod
-monitoring_node_targets: [s1-msk, s2-lt]
+monitoring_node_targets: [s1-msk, s2-lt, s3-nl]   # s3-nl over wg-mgmt (both abroad)
 # Reachability (ADR 0007): agent here (direct from Lithuania), scrape both agents, and the
 # Telegram bot (/check, /sites) on this host, where Telegram is reachable.
 reach_enabled: true

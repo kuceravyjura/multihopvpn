@@ -3,7 +3,7 @@
 groups:
   - name: homelab
     rules:
-      # Always firing. Server 1's watcher checks it is there every minute; if Prometheus stops
+      # Always firing. The watcher (Server 3 since 2026-12-04) checks it is there every minute; if Prometheus stops
       # evaluating rules (or is gone), the watcher pushes to ntfy (dead man's switch, role: watcher).
       - alert: Watchdog
         expr: vector(1)

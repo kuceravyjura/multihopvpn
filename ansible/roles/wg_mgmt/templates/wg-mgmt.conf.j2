@@ -10,7 +10,9 @@ ListenPort = {{ wg_mgmt_port }}
 
 {% for peer in groups['wg_mgmt'] | difference([inventory_hostname]) | sort %}
 {%   set p = hostvars[peer] %}
-{%   if p.wg_mgmt_public_key | default('TODO') != 'TODO' and (p.wg_mgmt_endpoint is defined or wg_mgmt_endpoint is defined) %}
+{#   A pair listed in wg_mgmt_skip_peers (on either side) gets no peer: nothing crosses between them. #}
+{%   set skipped = peer in wg_mgmt_skip_peers or inventory_hostname in (p.wg_mgmt_skip_peers | default([])) %}
+{%   if not skipped and p.wg_mgmt_public_key | default('TODO') != 'TODO' and (p.wg_mgmt_endpoint is defined or wg_mgmt_endpoint is defined) %}
 [Peer]
 # {{ peer }}
 PublicKey = {{ p.wg_mgmt_public_key }}
