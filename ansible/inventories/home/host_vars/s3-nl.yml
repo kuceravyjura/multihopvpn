@@ -43,6 +43,10 @@ decoy_doh_port: 3452
 
 dns_identity_enabled: false
 
+# Traffic per client for Grafana (ADR 0009): here only the relay ("rurelay") and the reverse
+# tunnel (management through the relay); read from the panel database, no panel change.
+xui_exporter_enabled: true
+
 # Watches Server 2's monitoring (dead man's switch, ADR 0005); took over from Server 1 on
 # 2026-12-04, over wg-mgmt between two servers outside Russia. Pushes to ntfy.sh if it is gone.
 watcher_enabled: true

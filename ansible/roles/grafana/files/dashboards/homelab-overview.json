@@ -900,7 +900,7 @@
     {
       "id": 17,
       "type": "timeseries",
-      "title": "Relay hop (Server 1 → Server 2)",
+      "title": "Relay hop (Server 1 → each exit; reverse = management through the relay)",
       "datasource": {
         "type": "prometheus",
         "uid": "prom-s2"
@@ -918,8 +918,17 @@
             "type": "prometheus",
             "uid": "prom-s2"
           },
-          "expr": "sum(rate(xui_client_down_bytes_total{host=\"s2-lt\",email=\"rurelay\"}[5m]) + rate(xui_client_up_bytes_total{host=\"s2-lt\",email=\"rurelay\"}[5m])) * 8",
-          "legendFormat": "relay"
+          "expr": "sum by (host) (rate(xui_client_down_bytes_total{email=\"rurelay\"}[5m]) + rate(xui_client_up_bytes_total{email=\"rurelay\"}[5m])) * 8",
+          "legendFormat": "relay to {{host}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom-s2"
+          },
+          "expr": "sum by (host) (rate(xui_client_down_bytes_total{email=~\"reverse-.*\"}[5m]) + rate(xui_client_up_bytes_total{email=~\"reverse-.*\"}[5m])) * 8",
+          "legendFormat": "reverse via {{host}}"
         }
       ],
       "fieldConfig": {
@@ -935,7 +944,7 @@
       },
       "options": {
         "legend": {
-          "showLegend": false
+          "showLegend": true
         },
         "tooltip": {
           "mode": "single"

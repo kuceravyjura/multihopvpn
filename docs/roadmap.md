@@ -51,7 +51,7 @@ devices until re-imported. WireGuard stays the default for users who find VLESS 
 | 4.5 | Three stale relay clients on an old camouflage name | on hold |
 | 4.6 | **Second door to Server 1:** admin access (SSH, panel) through the relay as well, so a filtered wg-mgmt path from the PC does not lock the owner out. wg-mgmt from the PC stays the first door | open, low priority |
 | 4.7 | **Server 1 monitoring through the relay:** Server 2 reaches Server 1's exporters and panel API via Server 3 and the relay (VLESS reverse proxy, [research](research/monitoring-through-relay.md)); lab first. Brings back Server 1's metrics, alerts and the bot's user management there | done 2026-12-04 (`xui_reverse_exit`) |
-| 4.8 | CI plan/deploy name their hosts (`s2-lt s1-msk`): add Server 3 | open |
+| 4.8 | CI plan/deploy name their hosts: add Server 3 (exits first), its off-server backup, traffic exporter and inventory page | done 2026-12-04 |
 
 ## 5. Extras (not planned yet)
 

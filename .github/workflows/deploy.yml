@@ -1,8 +1,10 @@
 ---
 # Deploy after a merge (ADR 0012): waits for the owner's approval (environment "production"), then
-# Server 2, a health check from monitoring, then Server 1 and its health check; stops at the first
-# failure. Roles that can lock the owner out stay manual from the PC. The full Ansible output stays
-# on the runner; GitHub gets task names and counts only (public repository = public logs).
+# Server 3, Server 2 and Server 1, each followed by a health check from monitoring; stops at the
+# first failure. Exits before the entry: Server 3 makes the relay and reverse-tunnel clients that
+# Server 1's run reads (roadmap 4.7). Roles that can lock the owner out stay manual from the PC.
+# The full Ansible output stays on the runner; GitHub gets task names and counts only (public
+# repository = public logs).
 name: deploy
 
 on:
@@ -41,11 +43,11 @@ jobs:
       - name: Health before (do not deploy onto a server that is already unwell)
         run: python3 scripts/ci-health.py --minutes 1
 
-      - name: Server 2, then Server 1, each followed by a health check
+      - name: Server 3, Server 2, then Server 1, each followed by a health check
         working-directory: ansible
         run: |
           mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
-          for h in s2-lt s1-msk; do
+          for h in s3-nl s2-lt s1-msk; do
             log=~/ci-logs/deploy-${{ github.run_id }}-$h.log
             bash ../scripts/ci-ansible.sh "$log" site.yml -l "$h" --skip-tags "$CI_SKIP_TAGS" || true
             if ! python3 ../scripts/ci-summary.py "Deploy: $h" "$h=$log" >> "$GITHUB_STEP_SUMMARY"; then
