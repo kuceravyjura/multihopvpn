@@ -1,7 +1,7 @@
 ---
-# What a pull request would change on the servers (ADR 0012): `site.yml --check` on Server 2 and
-# Server 1 from the home runner. Only pull requests from this repository's own branches (never a
-# fork) reach the runner. The full Ansible output stays on the runner; GitHub gets task names and
+# What a pull request would change on the servers (ADR 0012): `site.yml --check` on Servers 3,
+# 2 and 1 (exits first, as in the deploy) from the home runner. Only pull requests from this
+# repository's own branches (never a fork) reach the runner. The full Ansible output stays on the runner; GitHub gets task names and
 # counts only (public repository = public logs).
 name: plan
 
@@ -39,13 +39,13 @@ jobs:
         working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yml -p "$ANSIBLE_COLLECTIONS_PATH" > /dev/null
 
-      - name: Check Server 2 and Server 1 (full output stays on the runner)
+      - name: Check Servers 3, 2 and 1 (full output stays on the runner)
         id: check
         working-directory: ansible
         run: |
           mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
           args=()
-          for h in s2-lt s1-msk; do
+          for h in s3-nl s2-lt s1-msk; do
             log=~/ci-logs/plan-${{ github.run_id }}-$h.log
             bash ../scripts/ci-ansible.sh "$log" site.yml -l "$h" --check --skip-tags "$CI_SKIP_TAGS" || true
             args+=("$h=$log")

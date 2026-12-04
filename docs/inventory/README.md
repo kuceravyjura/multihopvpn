@@ -54,7 +54,8 @@ priorities. Each file ends with what became of every finding: what stayed in use
 its purpose and was retired, and what was exposed and got closed.
 
 - [s1-msk.md](s1-msk.md): Server 1, the entry (Moscow)
-- [s2-lt.md](s2-lt.md): Server 2, the exit (Lithuania)
+- [s2-lt.md](s2-lt.md): Server 2 (Lithuania): monitoring, the bot, users abroad; the exit until 2026-12-04
+- [s3-nl.md](s3-nl.md): Server 3, the hidden exit since 2026-12-04 (Netherlands, built from code)
 
 Taken with [runbook 00](../runbooks/00-inventory-and-backup.md). Addresses, keys and domains are
 replaced with placeholders. Today's state is described by the code in `ansible/`.
