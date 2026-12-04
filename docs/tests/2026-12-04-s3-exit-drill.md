@@ -65,7 +65,9 @@ wg-mgmt peer lists (applied separately, see below).
 5. First run as root over the public address (flags above); then the same again: `changed=0`.
 6. Peers: `vm-ctl` (`--tags wg_mgmt`), the PC's WireGuard app by hand, the existing servers
    (`--tags wg_mgmt`, manual).
-7. Host key for the tunnel address: add it only if it is the same key as the public address's.
+7. Host key for the tunnel address: add it only if it is the same key as the public address's; then copy that
+   verified line to every SSH client: Windows, the WSL control node and the CI runner (`homelab-ci`,
+   which reaches exits through the entry's plays). Missed for the CI runner here: `plan` failed once.
 8. Plain run over the tunnel (stage B); public SSH closed.
 9. **Disarm the firewall's dead-man switch** over the tunnel within 20 min of every run that changed
    the firewall: `ssh <host> sudo homelab-fw-disarm`. Missed in this drill: the switch removed
