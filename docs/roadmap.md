@@ -15,7 +15,7 @@ SSH certificates, the acme.sh pin, bot operators, MTU 1280 for WireGuard users.
 
 | | Item | Status |
 |---|---|---|
-| 1.1 | From-zero lab build, `home` and `fresh` | open |
+| 1.1 | From-zero lab build, `home` and `fresh` | done 2026-12-04: `home` 7 min 27 s ([run 47409899334](https://github.com/kuceravyjura/multihopvpn/actions/runs/47409899334)), `fresh` 8 min 31 s ([run 47411635639](https://github.com/kuceravyjura/multihopvpn/actions/runs/47411635639)); both: second run only SSH hardening, real client through both hops; `home` also checked by hand: the reverse tunnel (roadmap 4.7) answers from a fresh build |
 | 1.2 | `fleet-build.sh` from zero again | open |
 | 1.3 | Restore drill from the recovery kit | planned, late December |
 
