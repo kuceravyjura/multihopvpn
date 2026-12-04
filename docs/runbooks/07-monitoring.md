@@ -64,7 +64,11 @@ Telegram messages show [prod] or [staging]. Resolved ones start with "Resolved:"
 
 1. Add an entry to `monitoring_probes` in `inventories/home/host_vars/s2-lt.yml`:
    `{name, prober: s1-msk|s2-lt, module: tcp_connect|doh|https_reachable, target, cert: normal|shortlived}`.
-   Addresses come from the vault.
+   Addresses come from the vault. Optional `interval: 4m` checks less often than every 30 s (the
+   probes between the two servers do, since 2026-12-04); keep it under 5m, or the value goes stale
+   between checks and the deploy's health check counts the probe as failed. `paused: true` keeps
+   a probe in the list without running it (the 9 between the two servers, since 2026-12-04, while
+   Server 2's address is filtered from Russia; this also pauses their certificate-expiry alerts).
 2. Apply it: `ansible-playbook site.yml -l s2-lt --tags monitoring`.
 
 ## Test delivery

@@ -33,6 +33,11 @@
     ntfy_topic: "{{ vault_ntfy_topic }}"
     p1: "{{ hostvars['s1-msk'].panel }}"
     p2: "{{ hostvars['s2-lt'].panel }}"
+    s3_ip: "{{ vault_s3_public_ip }}"
+    s3_domain: "{{ vault_s3_domain }}"
+    p3: "{{ hostvars['s3-nl'].panel }}"
+    s3_panel: >-
+      https://10.99.0.13:{{ p3.webPort }}{{ p3.webBasePath }} (tunnel only: the hidden exit has no public panel)
     s1_panel: >-
       https://{{ vault_s1_public_ip }}:{{ p1.webPort }}{{ p1.webBasePath }}
       (tunnel: https://10.99.0.11:{{ p1.webPort }}{{ p1.webBasePath }})

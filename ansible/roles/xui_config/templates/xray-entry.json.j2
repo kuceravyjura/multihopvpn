@@ -1,51 +1,63 @@
-{#- Xray template of the entry server (ADR 0011). xui_relay comes from the exit server's relay
-    inbound in the same run: address, port, uuid, public_key, short_id, server_name, path. -#}
+{#- Xray template of the entry server (ADR 0011). xui_relays come from the exit servers' relay
+    inbounds in the same run (primary first): host, tag, address, port, uuid, public_key, short_id,
+    server_name, path, dns_name. xui_relay is the primary one. -#}
 {%- import 'xray-common.j2' as c -%}
 {
 "inbounds": [{{ c.api_inbound() }}],
 "outbounds": [
   {{ c.direct() }},
-  {"tag": "{{ xui_relay_tag }}", "protocol": "vless",
-   "settings": {"address": "{{ xui_relay.dns_name }}", "port": {{ xui_relay.port }}, "id": "{{ xui_relay.uuid }}",
+{% for r in xui_relays %}
+  {"tag": "{{ r.tag }}", "protocol": "vless",
+   "settings": {"address": "{{ r.dns_name }}", "port": {{ r.port }}, "id": "{{ r.uuid }}",
                 "encryption": "none", "flow": ""},
    "streamSettings": {
      "network": "xhttp", "security": "reality",
-     "realitySettings": {"fingerprint": "chrome", "publicKey": "{{ xui_relay.public_key }}",
-                         "serverName": "{{ xui_relay.server_name }}", "shortId": "{{ xui_relay.short_id }}",
+     "realitySettings": {"fingerprint": "chrome", "publicKey": "{{ r.public_key }}",
+                         "serverName": "{{ r.server_name }}", "shortId": "{{ r.short_id }}",
                          "spiderX": "/", "mldsa65Verify": ""},
-     "xhttpSettings": {"host": "", "mode": "auto", "noGRPCHeader": false, "path": "{{ xui_relay.path }}",
+     "xhttpSettings": {"host": "", "mode": "auto", "noGRPCHeader": false, "path": "{{ r.path }}",
                        "scMinPostsIntervalMs": "30",
-                       "xmux": {"cMaxReuseTimes": 0, "hKeepAlivePeriod": 0, "hMaxRequestTimes": "600-900",
-                                "hMaxReusableSecs": "1800-3000", "maxConcurrency": "16-32", "maxConnections": 0}}}},
+                       {#- Connections live as long as they work: no retirement by time (hMaxReusableSecs) or
+                           request count (hMaxRequestTimes); 0 = no limit once any xmux field is set. Since
+                           2026-12-04: Server 2's address was filtered from Russia, and every retirement needed
+                           a new connection through the filter. More open only under load (maxConcurrency). #}
+                       "xmux": {"cMaxReuseTimes": 0, "hKeepAlivePeriod": 0, "hMaxRequestTimes": 0,
+                                "hMaxReusableSecs": 0, "maxConcurrency": "16-32", "maxConnections": 0}}}},
+{% endfor %}
   {"tag": "blocked", "protocol": "blackhole", "settings": {}},
   {"tag": "dns-out", "protocol": "dns"}
 ],
 "routing": {
   "domainStrategy": "AsIs",
-  "balancers": [],
+  {#- Relayed traffic goes to the balancer: the fastest alive exit, else directly from here. #}
+  "balancers": [{"tag": "{{ xui_relay_tag }}", "selector": ["{{ xui_relay_tag }}-"],
+                 "strategy": {"type": "{{ xui_relay_strategy }}"}, "fallbackTag": "direct"}],
   "rules": [
     {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
-    {"type": "field", "ruleTag": "Monitoring: the relay probe always goes through the relay",
-     "inboundTag": ["{{ xui_relay_probe_tag }}"], "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ruleTag": "Monitoring: the relay probe always goes through the primary exit",
+     "inboundTag": ["{{ xui_relay_probe_tag }}"], "outboundTag": "{{ xui_relay.tag }}"},
 {% if xui_relay.dns_name != xui_relay.address %}
-    {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to Server 2 (by name)", "inboundTag": ["dns-module"],
-     "domain": ["full:{{ xui_relay.dns_name }}"], "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to the primary exit (by name)", "inboundTag": ["dns-module"],
+     "domain": ["full:{{ xui_relay.dns_name }}"], "outboundTag": "{{ xui_relay.tag }}"},
 {% endif %}
-    {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to Server 2 (by IP)", "inboundTag": ["dns-module"],
-     "ip": ["{{ xui_relay.address }}"], "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ruleTag": "Phase 4: AdGuard DoH via relay to the primary exit (by IP)", "inboundTag": ["dns-module"],
+     "ip": ["{{ xui_relay.address }}"], "outboundTag": "{{ xui_relay.tag }}"},
     {"type": "field", "ruleTag": "Phase 4: DNS fallback {{ xui_dns_fallback }} leaves directly", "inboundTag": ["dns-module"],
      "outboundTag": "direct"},
     {"type": "field", "ruleTag": "Phase 4: user DNS (port 53) -> AdGuard via dns-out", "port": "53", "network": "tcp,udp",
      "outboundTag": "dns-out"},
 {% if xui_relay_domains | length > 0 %}
-    {"type": "field", "domain": {{ xui_relay_domains | to_json }}, "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "domain": {{ xui_relay_domains | to_json }}, "balancerTag": "{{ xui_relay_tag }}"},
 {% endif %}
-    {"type": "field", "ip": {{ xui_relay_ips | to_json }}, "outboundTag": "{{ xui_relay_tag }}"},
+    {"type": "field", "ip": {{ xui_relay_ips | to_json }}, "balancerTag": "{{ xui_relay_tag }}"},
     {"type": "field", "ruleTag": "Relay: Russia's block list (runetfreedom ru-blocked, updated nightly)",
-     "domain": ["{{ xui_relay_blocklist }}"], "outboundTag": "{{ xui_relay_tag }}"},
+     "domain": ["{{ xui_relay_blocklist }}"], "balancerTag": "{{ xui_relay_tag }}"},
     {{ c.tail_rules() }}
   ]
 },
+{#- Which exits are alive, for the balancer: one small request through each, every interval. #}
+"observatory": {"subjectSelector": ["{{ xui_relay_tag }}-"], "probeUrl": "{{ xui_relay_probe_url }}",
+                "probeInterval": "{{ xui_relay_probe_interval }}", "enableConcurrency": true},
 "dns": {
   "tag": "dns-module",
   "hosts": {{ ({xui_relay.dns_name: xui_relay.address} if xui_relay.dns_name != xui_relay.address else {}) | to_json }},

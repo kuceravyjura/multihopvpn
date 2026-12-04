@@ -65,7 +65,9 @@ code { font-family: var(--mono); font-size: 13px; }
     <p class="sub">Turn on the <b>homelab-mgmt</b> tunnel in WireGuard first. Logins are in Bitwarden.</p>
   </div>
   <div class="status" aria-live="polite">
-    <span class="pill"><span class="dot" id="st-tunnel"></span>Tunnel to Server 2</span>
+    <span class="pill"><span class="dot" id="st-s1"></span>Server 1</span>
+    <span class="pill"><span class="dot" id="st-tunnel"></span>Server 2</span>
+    <span class="pill"><span class="dot" id="st-s3"></span>Server 3</span>
     <span class="pill"><span class="dot" id="st-grafana"></span>Grafana (WSL)</span>
     <span class="pill"><span class="dot" id="st-staging"></span>Staging</span>
     <button class="btn" onclick="checkAll()">Recheck</button>
@@ -78,9 +80,11 @@ code { font-family: var(--mono); font-size: 13px; }
 <div class="ssh">
   <button class="btn" data-copy="ssh vps2">ssh vps2</button>
   <button class="btn" data-copy="ssh vps1">ssh vps1</button>
+  <button class="btn" data-copy="ssh vps3">ssh vps3</button>
   <button class="btn" data-copy="ssh ops@{{ staging_ip }}">ssh ops@{{ staging_ip }}</button>
   <button class="btn" data-copy="ssh vps2-pub" title="Break-glass: only works while the firewall dead-man switch is open">ssh vps2-pub</button>
   <button class="btn" data-copy="ssh vps1-pub" title="Break-glass: only works while the firewall dead-man switch is open">ssh vps1-pub</button>
+  <button class="btn" data-copy="ssh vps3-pub" title="Break-glass: only works while the firewall dead-man switch is open">ssh vps3-pub</button>
 </div>
 
 <div class="note">
@@ -95,7 +99,7 @@ code { font-family: var(--mono); font-size: 13px; }
 
 <script>
 const SECTIONS = [
-  { title: "Server 2", hint: "Lithuania, exit server and monitoring", cards: [
+  { title: "Server 2", hint: "Lithuania, monitoring and the bot; users abroad (its address is filtered from Russia)", cards: [
     { name: "3x-ui panel", port: ":{{ p2.webPort }}", what: "Inbounds, clients, routing of the exit server.",
       login: "Bitwarden: 3x-ui Server 2", tag: "Tunnel + from Server 1", out: true,
       links: [["Open (tunnel)", {{ ('https://10.99.0.12:' ~ p2.webPort ~ p2.webBasePath) | to_json }}],
@@ -108,8 +112,16 @@ const SECTIONS = [
       links: [["Alerts", "http://10.99.0.12:9090/classic/alerts"], ["Targets", "http://10.99.0.12:9090/classic/targets"],
               ["Query", "http://10.99.0.12:9090/classic/graph"]] },
   ]},
-  { title: "Server 1", hint: "Moscow, relay", cards: [
-    { name: "3x-ui panel", port: ":{{ p1.webPort }}", what: "Inbounds, clients and relay routing to Server 2.",
+  { title: "Server 3", hint: "Netherlands, the hidden exit: only Server 1's relay connects to it", cards: [
+    { name: "3x-ui panel", port: ":{{ p3.webPort }}", what: "Relay inbound from Server 1. No users here by design.",
+      login: "on Server 3: sudo cat /root/.homelab/xui-panel.json (copy to Bitwarden)", tag: "Tunnel only", out: true,
+      links: [["Open (tunnel)", {{ ('https://10.99.0.13:' ~ p3.webPort ~ p3.webBasePath) | to_json }}]] },
+    { name: "AdGuard Home", port: ":3000", what: "DNS for Server 1's users (through the relay).",
+      login: "on Server 3: sudo cat /root/.homelab/adguard.json (copy to Bitwarden)", tag: "Tunnel only", out: true,
+      links: [["Open (tunnel)", "http://10.99.0.13:3000"]] },
+  ]},
+  { title: "Server 1", hint: "Moscow, entry and relay", cards: [
+    { name: "3x-ui panel", port: ":{{ p1.webPort }}", what: "Inbounds, clients and the relay balancer (Server 3, else directly through zapret).",
       login: "Bitwarden: 3x-ui Server 1", tag: "Tunnel + from Server 2", out: true,
       links: [["Open (tunnel)", {{ ('https://10.99.0.11:' ~ p1.webPort ~ p1.webBasePath) | to_json }}],
               ["Via Server 2 VPN", {{ ('https://' ~ s1_ip ~ ':' ~ p1.webPort ~ p1.webBasePath) | to_json }}]] },
@@ -169,7 +181,9 @@ async function probe(id, url) {
   } catch { dot.parentElement.title = "not reachable from this page"; }
 }
 function checkAll() {
+  probe("st-s1", "http://10.99.0.11:9100/metrics");
   probe("st-tunnel", "http://10.99.0.12:9090/-/healthy");
+  probe("st-s3", "http://10.99.0.13:9100/metrics");
   probe("st-grafana", "http://127.0.0.1:3000/api/health");
   probe("st-staging", "http://10.99.0.21:9090/-/healthy");
 }

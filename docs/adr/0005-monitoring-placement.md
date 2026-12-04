@@ -44,3 +44,18 @@ The plan put Prometheus, Grafana and Alertmanager on a home VM. Four facts found
 - **Tested end to end on staging:**
   - Telegram about 1.5 min after x-ui stopped (the plan asks for under 2);
   - ntfy about 4 min after Prometheus stopped.
+
+## Amendment 2026-12-04: nothing crosses the border except the relay
+
+After Server 2's address was filtered from Russia (see ADR 0001's amendment):
+
+- **Probes between Server 1 and Server 2 are paused** (both directions): they measured nothing
+  and added traffic across the filtered path. To resume: remove `paused: true` (`host_vars/s2-lt.yml`).
+- **The watcher moved from Server 1 to Server 3** (Netherlands). It checks Server 2's Prometheus
+  over wg-mgmt between two servers abroad and pushes to ntfy.sh. With `watcher_enabled: false`
+  the role now removes a watcher installed before.
+- **Server 3 is scraped** (node exporter) from Server 2.
+- **Server 1 is not scraped for now** (its alerts stay firing until then): Server 2 can't reach it.
+  Planned: reach Server 1's exporters and panel API through the relay (Server 2 → Server 3 →
+  relay → Server 1, Server 1 only opening outgoing connections). Roadmap 4.7.
+- Server 1's relay probe expects the exit's country, now `NL`.

@@ -5,6 +5,8 @@
 wg_mgmt_ip: 10.99.0.12
 wg_mgmt_endpoint: "{{ vault_s2_public_ip }}:{{ wg_mgmt_port }}"
 wg_mgmt_public_key: "fAIEK4OQy+cTdUTWSL/8ijL+tH8h2JWOyCNhcE+y00Y="
+# No wg-mgmt peer with Server 1 (since 2026-12-04; see s1-msk.yml): only the relay crosses.
+wg_mgmt_skip_peers: [s1-msk]
 
 common_ip_forward: false           # wg-easy (Docker) retired 2026-11-30; Xray's WireGuard runs in userspace
 
@@ -78,7 +80,7 @@ dns_identity_enabled: false
 blackbox_enabled: true
 monitoring_enabled: true
 monitoring_env: prod
-monitoring_node_targets: [s1-msk, s2-lt]
+monitoring_node_targets: [s1-msk, s2-lt, s3-nl]   # s3-nl over wg-mgmt (both abroad)
 # Reachability (ADR 0007): agent here (direct from Lithuania), scrape both agents, and the
 # Telegram bot (/check, /sites) on this host, where Telegram is reachable.
 reach_enabled: true
@@ -89,35 +91,49 @@ xui_exporter_enabled: true
 monitoring_xui_targets: [s1-msk, s2-lt]
 # Server 1's public services checked from Lithuania, Server 2's from Moscow (both directions of
 # the user path). Addresses and the domain come from the vault.
+# The 9 probes between the two servers are PAUSED (since 2026-12-04): Server 2's address is
+# filtered from Russia, so they measure nothing and only add traffic across the filtered path.
+# Paused also means no certificate-expiry alerts for Server 2's domain and Server 1's panel.
+# To resume (new address or server): remove `paused: true`. Their interval is 4 min (keep it
+# under 5 min: Prometheus drops older values, and ci-health.py would count the probe as failed).
 monitoring_probes:
-  - {name: s1-vless-8443, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:8443"}
-  - {name: s1-vless-11139, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:11139"}
+  - {name: s1-vless-8443, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:8443", interval: 4m, paused: true}
+  - {name: s1-vless-11139, prober: s2-lt, module: tcp_connect, target: "{{ vault_s1_public_ip }}:11139", interval: 4m, paused: true}
   - name: s1-panel-cert
     prober: s2-lt
     module: https_reachable
     target: "https://{{ vault_s1_public_ip }}:6902/"
     cert: shortlived
-  - {name: s2-vless-8443, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:8443"}
-  - {name: s2-relay-1111, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:1111"}
-  - {name: s2-dot-853, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:853"}
+    interval: 4m
+    paused: true
+  - {name: s2-vless-8443, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:8443", interval: 4m, paused: true}
+  - {name: s2-relay-1111, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:1111", interval: 4m, paused: true}
+  - {name: s2-dot-853, prober: s1-msk, module: tcp_connect, target: "{{ vault_s2_public_ip }}:853", interval: 4m, paused: true}
   - name: s2-doh
     prober: s1-msk
     module: doh
     target: "https://{{ vault_s2_domain }}:3452/dns-query?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE"
     cert: normal
+    interval: 4m
+    paused: true
   - name: s2-decoy-site
     prober: s1-msk
     module: https_reachable
     target: "https://{{ vault_s2_domain }}/"
     cert: normal
+    interval: 4m
+    paused: true
   # The relay's camouflage, probed from Moscow with the relay's name, as a censor would see it:
   # must be the fake site over TLS 1.3 + HTTP/2. A plain TCP check misses a broken target (ADR 0006).
   - name: s2-relay-camouflage
     prober: s1-msk
     module: reality_target
     target: "https://{{ vault_s2_domain }}:1111/"
+    interval: 4m
+    paused: true
   # Real traffic through the relay (S1's relay-only local inbound), not just an open port: the
   # page must load and show it left from Server 2. Part of the deploy's health check (ci-health.py).
+  # Stays at 30 s: it rides the relay's existing connections and is the most important signal.
   - name: s1-relay-traffic
     prober: s1-msk
     module: relay_traffic

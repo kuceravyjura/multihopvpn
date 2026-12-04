@@ -26,3 +26,18 @@ exporter and Ansible use only this network. User VPN traffic never touches it.
   tunnel exists while WSL runs; `PersistentKeepalive = 25` brings it up within seconds of starting WSL.
   Verified 2026-11-22: home → both servers and staging, and Server 1 → Server 2 (through zapret's queue).
 - wg-easy is not reused for this, because it is being removed (phase 5) and mixes management with users.
+
+## Amendment 2026-12-04: no tunnel across the Russian border between servers
+
+Server 2's address was filtered from Russia on 2026-12-03, eleven days after this overlay added a
+direct WireGuard peer between Server 1 (Moscow) and Server 2 (about 1 GB of WireGuard, 30-second
+scrapes, probes). Before the project only the VLESS relay crossed between them. Cause not proven
+(direct user WireGuard to Server 2 is the other suspect), but the rule is now:
+
+- **Between a server in Russia and one abroad, only the VLESS relay.** No wg-mgmt peer:
+  `wg_mgmt_skip_peers` lists the pair on both sides (Server 1 ↔ Server 2, Server 1 ↔ Server 3).
+  Without the peer the kernel refuses locally and nothing goes on the wire.
+- Servers abroad keep their peers with each other (Server 2 ↔ Server 3).
+- The PC keeps its peers with every server: it is the owner's main way in. Its link to Server 1 is
+  WireGuard from abroad to a Moscow address too; a second door through the relay is on the roadmap
+  (4.6), so one filtered path does not lock the owner out.

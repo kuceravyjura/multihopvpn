@@ -122,21 +122,23 @@
 - name: Entry server
   when: xui_role == 'entry'
   block:
-    - name: The exit server's panel login
+    - name: The exit servers' panel logins
       ansible.builtin.slurp:
         src: /root/.homelab/xui-panel.json
-      delegate_to: "{{ xui_exit_host }}"
+      delegate_to: "{{ item }}"
+      loop: "{{ xui_exit_hosts }}"
       register: _xui_exit_panel
       no_log: true
 
-    # Read-only, with the script installed on the exit server (this run's copy is on this host).
-    - name: The exit server's relay inbound, read on the exit server
+    # Read-only, with the script installed on each exit server (this run's copy is on this host).
+    - name: The exit servers' relay inbounds, read on each exit server
       ansible.builtin.command:
         argv: [python3, /usr/local/lib/homelab-xui_apply.py, facts, --api, "{{ _p.base }}"]
       environment: {XUI_TOKEN: "{{ _p.token }}"}
       vars:
-        _p: "{{ _xui_exit_panel.content | b64decode | from_json }}"
-      delegate_to: "{{ xui_exit_host }}"
+        _p: "{{ item.content | b64decode | from_json }}"
+      delegate_to: "{{ item.item }}"
+      loop: "{{ _xui_exit_panel.results }}"
       register: _xui_facts_of_exit
       changed_when: false
       check_mode: false
@@ -151,10 +153,11 @@
       check_mode: false
       no_log: true
 
-    - name: Keep both
+    - name: Keep them (this panel's, and each exit's by host)
       ansible.builtin.set_fact:
         xui_facts: "{{ _xui_facts.stdout | from_json }}"
-        xui_facts_exit: "{{ _xui_facts_of_exit.stdout | from_json }}"
+        xui_facts_exits: "{{ dict(_xui_facts_of_exit.results | map(attribute='item.item')
+                                  | zip(_xui_facts_of_exit.results | map(attribute='stdout') | map('from_json'))) }}"
       no_log: true
 
     # The relay dials the exit server by name. Real servers have a DNS record; the lab's made-up

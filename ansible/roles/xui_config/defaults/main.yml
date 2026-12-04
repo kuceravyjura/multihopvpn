@@ -6,4 +6,12 @@
 # the panel itself, or from a backup database for an offline comparison.
 xui_facts: {}
 # Which host is the exit for this entry server (the first host of group xray_exit by default).
+# The primary exit: its AdGuard answers the entry's DNS, and the relay probe tests it alone.
 xui_exit_host: "{{ groups['xray_exit'] | first }}"
+# All exits the entry's relay balancer may use, primary first (templates/xray-entry.json.j2). When
+# none is alive (observatory), the balancer sends relayed traffic directly from the entry instead
+# (through zapret on Server 1): slower for blocked sites, but never a dead route.
+xui_exit_hosts: ["{{ xui_exit_host }}"]
+xui_relay_strategy: leastPing                       # among alive exits: the fastest
+xui_relay_probe_url: https://www.google.com/generate_204
+xui_relay_probe_interval: 1m                        # one small request per exit per minute

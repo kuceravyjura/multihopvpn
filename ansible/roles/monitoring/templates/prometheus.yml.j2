@@ -52,8 +52,11 @@ scrape_configs:
 {% endfor %}
 
 {% endif %}
-{% for p in monitoring_probes %}
+{% for p in monitoring_probes if not (p.paused | default(false)) %}
   - job_name: probe_{{ p.name }}
+{% if p.interval is defined %}
+    scrape_interval: {{ p.interval }}
+{% endif %}
     metrics_path: /probe
     params:
       module: [{{ p.module }}]

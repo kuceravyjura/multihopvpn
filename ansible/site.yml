@@ -41,9 +41,8 @@
     - role: monitoring
       tags: [monitoring]
       when: monitoring_enabled | default(false)
-    - role: watcher
+    - role: watcher             # installs or removes itself (watcher_enabled)
       tags: [watcher, monitoring]
-      when: watcher_enabled | default(false)
     - role: xui_exporter        # traffic per inbound/client from the panel database (ADR 0009)
       tags: [xui_exporter, monitoring]
       when: xui_exporter_enabled | default(false)
