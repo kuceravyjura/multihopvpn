@@ -15,3 +15,6 @@ geodata_enabled: true
 
 # End the build with a test user: VLESS link, WireGuard config, QR codes (backups/lab/vm-entry/).
 xui_test_user: true
+
+# Management through the relay (roadmap 4.7): the lab entry reaches its own services through vm-exit.
+xui_reverse_exit: vm-exit

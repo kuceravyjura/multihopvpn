@@ -19,6 +19,34 @@ xui_panel_port: 2053
 xui_public_address: "{{ ansible_host }}"
 
 # ---------------------------------------------------------------------------------------------
+# Management through the relay (roadmap 4.7, VLESS reverse proxy). An entry server that sets
+# xui_reverse_exit opens one more VLESS connection to that exit (inside the relay's own transport)
+# and registers a reverse tunnel. The exit listens on its wg-mgmt address on each port of
+# xui_reverse_ports plus xui_reverse_port_offset and sends what arrives back through the tunnel to
+# the entry's own wg-mgmt address and the original port. Only those ports are let out on the entry
+# (a routing rule and the freedom outbound's finalRules). The entry never accepts a connection
+# from abroad: it only dials out, as for the relay. Empty = off.
+xui_reverse_exit: ""
+xui_reverse_ports: [9100, 9115, 9116, 9117, "{{ xui_panel_port }}"]   # exporters, panel API (bot)
+xui_reverse_port_offset: 10000
+# The exit's relay inbound gets one client per entry that uses it: "reverse-<entry>" (a client
+# with Xray's `reverse` field can only carry the tunnel, never normal traffic).
+xui_reverse_clients: >-
+  {{ groups.get('xray_entry', []) | map('extract', hostvars) | selectattr('xui_reverse_exit', 'defined')
+     | selectattr('xui_reverse_exit', 'equalto', inventory_hostname) | map(attribute='inventory_hostname')
+     | map('regex_replace', '^', 'reverse-') | list }}
+# How the other servers reach this host's management ports (exporters, panel API): through the
+# exit when the host has a reverse tunnel, else directly over wg-mgmt. Prometheus and the bot use
+# the wg-mgmt address of hostvars[h].mgmt_reach_host and add mgmt_reach_offset to the port.
+# (No hostvars lookup here: a variable read through hostvars cannot use hostvars itself.)
+mgmt_reach_host: "{{ xui_reverse_exit if xui_reverse_exit | length > 0 else inventory_hostname }}"
+mgmt_reach_offset: "{{ (xui_reverse_port_offset | int) if xui_reverse_exit | length > 0 else 0 }}"
+# The ports this exit listens on for them (on wg-mgmt; its firewall_mgmt_tcp adds them).
+xui_reverse_listen_ports: >-
+  {% set out = [] %}{% for e in xui_reverse_clients %}{% for p in hostvars[e | regex_replace('^reverse-', '')].xui_reverse_ports
+  %}{% set _ = out.append((p | int) + (xui_reverse_port_offset | int)) %}{% endfor %}{% endfor %}{{ out }}
+
+# ---------------------------------------------------------------------------------------------
 # Entry server. Inbounds this code manages, by tag. Anything else in the panel (the bot's
 # WireGuard users) is left alone. `names`: the Reality server names; the first one is what client
 # links use.
@@ -85,6 +113,7 @@ xui_exit_inbounds:
     sniffing: true
     relay: true
     relay_client: "{{ xui_relay_client }}"
+    reverse_clients: "{{ xui_reverse_clients }}"
   - tag: inbound-8443
     kind: vless-reality-tcp
     port: 8443

@@ -55,6 +55,14 @@ wg-mgmt peer lists (applied separately, see below).
    their logins, AdGuard answering only allowed clients. Found by the state check
    (`docs/status/2026-12-04-state-and-drift.md`); rules re-applied and disarmed. Fix: step 9 below.
 
+6. **Restarts lost by the failed first run.** Run 1 stopped partway, after some configs were written
+   but before their handlers ran (`force_handlers` does not help when the run aborts); later runs saw
+   the files unchanged and never restarted. Two services kept their package defaults for hours:
+   node exporter (no unit filter → ~70 false ServiceDown alerts once scraped, which also made the
+   first deploy's health check fail) and journald (no size limits). Both restarted 2026-12-04 17:16
+   MSK; ssh and nginx had been reloaded. Fix: after a failed first run, restart the role services
+   once (or compare each service's start time with its config's mtime, as done here).
+
 ## Run order for the next new exit (from this drill)
 
 1. TCP test from the entry server to the new address (is it filtered from Russia already?).

@@ -2,7 +2,7 @@
 # Lab copy of the exit server (Server 2): Debian 13, 1 vCPU / 1 GB (ADR 0011, runbook 15).
 firewall_public_tcp: [80, 443, 853, 1111, 3452, 8443]
 firewall_public_udp: [3452]          # AdGuard DNS-over-QUIC
-firewall_mgmt_tcp: "{{ [xui_panel_port, 3000] }}"   # panel, AdGuard UI
+firewall_mgmt_tcp: "{{ [xui_panel_port, 3000] + xui_reverse_listen_ports }}"   # panel, AdGuard UI, management through the relay
 
 # The decoy site is the relay's camouflage (ADR 0006). A LAN VM has no public name, so it gets a
 # made-up one under .test (never resolves on the internet) and a self-signed certificate.

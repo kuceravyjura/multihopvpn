@@ -82,6 +82,9 @@ xui_public_address: "{{ vault_s1_public_ip }}"
 # opening connections to the listed address. When no exit is alive, relayed traffic leaves directly
 # from here, through zapret (xui_exit_hosts, roles/xui_config/defaults).
 xui_exit_host: s3-nl
+# Management through the relay (roadmap 4.7): Server 2's Prometheus and the bot reach this server's
+# exporters and panel API through Server 3 and a VLESS reverse tunnel this server opens itself.
+xui_reverse_exit: s3-nl
 
 # Certificate for the server's IP address (Let's Encrypt, 6 days, ADR 0013): issued by the 3x-ui
 # installer's acme.sh before the role existed; the role adopted it and keeps the installer's paths.

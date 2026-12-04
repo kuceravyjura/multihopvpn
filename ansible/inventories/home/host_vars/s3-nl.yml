@@ -23,9 +23,9 @@ firewall_public_tcp:
   - 80      # certificate issue/renewal (HTTP-01) and the decoy site's redirect
   - 443     # decoy site: the relay's camouflage (ADR 0006)
   - 1111    # the relay from Server 1
-firewall_mgmt_tcp:
-  - 3000    # AdGuard web UI
-  - 6903    # 3x-ui panel (xui_panel_port, group xray_exit)
+# AdGuard web UI, 3x-ui panel (xui_panel_port, group xray_exit), and Server 1's management ports
+# through the relay (roadmap 4.7: 19100, 19115, 19116, 19117, 16902; wg-mgmt only).
+firewall_mgmt_tcp: "{{ [3000, 6903] + xui_reverse_listen_ports }}"
 
 # Certificate for the server's own domain (acme.sh, HTTP-01; nginx stops for a few seconds).
 certs_enabled: true

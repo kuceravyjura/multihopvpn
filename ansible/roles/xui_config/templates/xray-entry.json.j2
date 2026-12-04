@@ -2,14 +2,10 @@
     inbounds in the same run (primary first): host, tag, address, port, uuid, public_key, short_id,
     server_name, path, dns_name. xui_relay is the primary one. -#}
 {%- import 'xray-common.j2' as c -%}
-{
-"inbounds": [{{ c.api_inbound() }}],
-"outbounds": [
-  {{ c.direct() }},
-{% for r in xui_relays %}
-  {"tag": "{{ r.tag }}", "protocol": "vless",
+{%- macro relay_outbound(r, tag, extra="") -%}
+  {"tag": "{{ tag }}", "protocol": "vless",
    "settings": {"address": "{{ r.dns_name }}", "port": {{ r.port }}, "id": "{{ r.uuid }}",
-                "encryption": "none", "flow": ""},
+                "encryption": "none", "flow": ""{{ extra }}},
    "streamSettings": {
      "network": "xhttp", "security": "reality",
      "realitySettings": {"fingerprint": "chrome", "publicKey": "{{ r.public_key }}",
@@ -22,8 +18,25 @@
                            2026-12-04: Server 2's address was filtered from Russia, and every retirement needed
                            a new connection through the filter. More open only under load (maxConcurrency). #}
                        "xmux": {"cMaxReuseTimes": 0, "hKeepAlivePeriod": 0, "hMaxRequestTimes": 0,
-                                "hMaxReusableSecs": 0, "maxConcurrency": "16-32", "maxConnections": 0}}}},
+                                "hMaxReusableSecs": 0, "maxConcurrency": "16-32", "maxConnections": 0}}}}
+{%- endmacro -%}
+{
+"inbounds": [{{ c.api_inbound() }}],
+"outbounds": [
+  {{ c.direct() }},
+{% for r in xui_relays %}
+  {{ relay_outbound(r, r.tag) }},
 {% endfor %}
+{% if xui_reverse | default({}) %}
+  {#- Management through the relay (roadmap 4.7): one more connection to the exit, same transport,
+      registers the reverse tunnel; what comes back through it may reach only this server's own
+      wg-mgmt address on the listed ports (finalRules here and the routing rule below). #}
+  {{ relay_outbound(xui_reverse, 'reverse', ', "reverse": {"tag": "reverse-in"}') }},
+  {"tag": "reverse-local", "protocol": "freedom",
+   "settings": {"finalRules": [{"action": "allow", "network": "tcp", "ip": ["{{ wg_mgmt_ip }}/32"],
+                                "port": "{{ xui_reverse_ports | join(',') }}"},
+                               {"action": "block"}]}},
+{% endif %}
   {"tag": "blocked", "protocol": "blackhole", "settings": {}},
   {"tag": "dns-out", "protocol": "dns"}
 ],
@@ -34,6 +47,13 @@
                  "strategy": {"type": "{{ xui_relay_strategy }}"}, "fallbackTag": "direct"}],
   "rules": [
     {"type": "field", "inboundTag": ["api"], "outboundTag": "api"},
+{% if xui_reverse | default({}) %}
+    {"type": "field", "ruleTag": "Management through the relay: only this server's own services",
+     "inboundTag": ["reverse-in"], "ip": ["{{ wg_mgmt_ip }}"], "port": "{{ xui_reverse_ports | join(',') }}",
+     "network": "tcp", "outboundTag": "reverse-local"},
+    {"type": "field", "ruleTag": "Management through the relay: nothing else",
+     "inboundTag": ["reverse-in"], "outboundTag": "blocked"},
+{% endif %}
     {"type": "field", "ruleTag": "Monitoring: the relay probe always goes through the primary exit",
      "inboundTag": ["{{ xui_relay_probe_tag }}"], "outboundTag": "{{ xui_relay.tag }}"},
 {% if xui_relay.dns_name != xui_relay.address %}
