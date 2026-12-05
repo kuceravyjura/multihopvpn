@@ -1,9 +1,9 @@
 ---
 # Pinned AdGuard Home release. The digest is the one GitHub's release API reports.
 # renovate: datasource=github-release-attachments depName=AdguardTeam/AdGuardHome
-adguard_version: "v0.107.71"
+adguard_version: "v1.0.0"
 adguard_url: "https://github.com/AdguardTeam/AdGuardHome/releases/download/{{ adguard_version }}/AdGuardHome_linux_amd64.tar.gz"
-adguard_sha256: "b4b01a5da971a67bc2458ba0fc075de1b356cf6a37843e900177f329777cc5db"
+adguard_sha256: "19e023d98eb42eb1cdbfd6e4b6ebc937dade59e969506c62eafb3a3d6d2c1e4f"
 adguard_dir: /opt/AdGuardHome
 
 # A merged pin is upgraded by the next deploy, as 3x-ui (decided 2026-12-03). So don't update
