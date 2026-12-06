@@ -115,8 +115,16 @@ Variables in `group_vars/all/subscriptions.yml`, switched on per entry server (`
   tunnel, a malformed token (404 from the front), and no answer outside the tunnel.
 - Later: a probe on Server 2 fetching one test subscription through the reverse tunnel.
 
-Not verified yet (lab): that `/clients/update` really changes the `subId`; that 3x-ui writes
-`sub_link_host` into the links; nginx accepting the `map` over a location's named capture.
+**Lab, 2026-12-06** ([run 47698065464](https://github.com/kuceravyjura/multihopvpn/actions/runs/47698065464),
+`home`, fresh VMs, 8 min 25 s): build from zero and the second run passed (the second run changed
+only SSH hardening, so the settings are written once); the client test passed, including:
+subscription through the tunnel lists the test user's link; a malformed token gets the front's 404;
+outside the tunnel the address does not answer. Checked by hand on `vm-entry`: the links carry
+`sub_link_host` (the server's public address), not the loopback address the request came to;
+`/clients/update` with a new `subId` cuts the old link at once and the new one lists the profile.
+
+Still open: a phone test with real apps (update through the proxy; the address vs the
+`.internal` name); production (Server 1: `sub_link_host` = the bot's endpoint domain).
 
 ## Lab test (decides the open points)
 
