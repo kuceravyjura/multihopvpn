@@ -7,6 +7,7 @@ person can connect with, and gives the first QR codes.
 
 Makes, once (kept in /root/.homelab/test-user/, root only; reused on later runs):
   - a VLESS client on the Reality inbound, and its vless:// link + QR (vless.txt, vless.png);
+  - with --sub-url, its subscription link (sub.txt; ADR 0015: reachable only through the tunnel);
   - a WireGuard user made the same way the Telegram bot makes them (ADR 0010): its own inbound
     on a free port of the user range, one device; wg.conf + QR (wg.png).
 Prints a JSON summary (no keys). Delete the user in the panel and the folder to start over."""
@@ -31,6 +32,7 @@ def main():
     p.add_argument("--host", required=True, help="the address clients dial")
     p.add_argument("--ports", required=True, help="WireGuard user port range, e.g. 20000-29999")
     p.add_argument("--vless-tag", default="inbound-8443")
+    p.add_argument("--sub-url", default="", help="subscription URL up to the token (ADR 0015), e.g. http://10.211.7.10/s/")
     a = p.parse_args()
     lo, hi = (int(x) for x in a.ports.split("-"))
     panel = xui_users.Panel("lab", "panel", a.api, os.environ["XUI_TOKEN"], a.host, lo, hi)
@@ -68,6 +70,8 @@ def main():
     link = f"vless://{mine[0]['id']}@{a.host}:{ib['port']}?{urllib.parse.urlencode(q)}#{NAME}"
     open(f"{DIR}/vless.txt", "w").write(link + "\n")
     open(f"{DIR}/vless.png", "wb").write(xui_users.qr_png(link))
+    if a.sub_url:
+        open(f"{DIR}/sub.txt", "w").write(a.sub_url + str(have.get("subId") or "") + "\n")
 
     # --- WireGuard user, as the bot makes them --------------------------------------------------
     wg_ib = inbounds.get(state.get("wg_tag", ""))

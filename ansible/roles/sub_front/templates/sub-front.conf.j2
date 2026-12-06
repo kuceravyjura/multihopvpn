@@ -1,0 +1,44 @@
+# Managed by Ansible (role sub_front, ADR 0015). The subscription front: reached only through the
+# VLESS tunnel (the entry server's Xray redirects the subscription address here).
+# http://<sub address>{{ sub_path }}<token>  ->  the person's backend; anything else: 404.
+
+# Where each token is served. Default: this server's 3x-ui (the token is the person's subId).
+# Moved people (sub_moved): their new backend; their link stays the same.
+map $sub_token $sub_backend {
+    default "http://127.0.0.1:{{ xui_sub_port }}{{ xui_sub_path }}$sub_token";
+{% for token, url in sub_moved.items() %}
+    "{{ token }}" "{{ url }}";
+{% endfor %}
+}
+
+# The Host the backend sees. 3x-ui writes it into the links as the server's address.
+map $sub_token $sub_host {
+    default "{{ sub_link_host }}";
+{% for token, url in sub_moved.items() %}
+    "{{ token }}" "{{ url | urlsplit('netloc') }}";
+{% endfor %}
+}
+
+server {
+    listen 127.0.0.1:{{ sub_front_port }};
+    server_name _;
+    access_log off;            # the URL is the secret: never written down
+    server_tokens off;
+{% if sub_moved | length > 0 %}
+    resolver 127.0.0.53 1.1.1.1 valid=300s ipv6=off;   # moved backends are reached by name
+{% endif %}
+
+    location ~ "^{{ sub_path }}(?<sub_token>[A-Za-z0-9_-]{8,64})$" {
+        limit_except GET HEAD { deny all; }
+        proxy_pass $sub_backend;
+        proxy_set_header Host $sub_host;
+        proxy_set_header X-Forwarded-For "";
+        proxy_ssl_server_name on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 15s;
+    }
+
+    location / {
+        return 404;
+    }
+}

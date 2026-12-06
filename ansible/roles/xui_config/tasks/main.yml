@@ -242,6 +242,10 @@
     - name: Inbounds and template
       ansible.builtin.include_tasks: apply.yml
 
+    - name: Subscription server behind the front (ADR 0015)
+      ansible.builtin.include_tasks: subscription.yml
+      when: sub_enabled | bool
+
     - name: Test user with configs and QR codes
       ansible.builtin.include_tasks: test_user.yml
       when: xui_test_user | default(false)

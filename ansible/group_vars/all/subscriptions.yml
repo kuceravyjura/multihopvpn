@@ -1,0 +1,37 @@
+---
+# ADR 0015: one subscription link per person, served only inside the VLESS tunnel.
+# Here (group_vars/all), not in a role's defaults, so the bot's host can read an entry server's
+# values through hostvars.
+#
+#   app ──(its own VLESS profile)──► http://<sub_address>/<sub_path>/<token>
+#     entry server's Xray: that address → freedom, redirected to the front on 127.0.0.1
+#       front (nginx, role sub_front) ──► 3x-ui's subscription server (127.0.0.1)   today
+#                                     └─► another backend for moved tokens (sub_moved)  later
+#
+# The URL is the long-lived contract: the backend behind it can change, the link people hold does
+# not. The token is the person's 3x-ui subId (set by the bot since phase A); nothing else is secret.
+
+sub_enabled: false                 # per entry server (host_vars)
+
+# The address in people's subscription links. Nothing listens on it anywhere: the entry server's
+# Xray answers it for traffic that came through the tunnel. A private address, so an app that
+# fetches with the VPN off sends nothing towards the internet (lab test, ADR 0015: apps that route
+# private addresses outside the tunnel need a name instead, sub_names).
+sub_address: 10.211.7.10
+sub_names: []                      # names routed the same way (e.g. a made-up .internal name)
+sub_path: /s/                      # the person's token follows
+sub_front_port: 2097               # the front, on 127.0.0.1
+
+# The server address 3x-ui writes into the links it lists: the request's Host header, which the
+# front sets. Must match the address the bot's direct links use.
+sub_link_host: "{{ xui_public_address | default(inventory_hostname) }}"
+
+# 3x-ui's own subscription server, behind the front (127.0.0.1, plain HTTP: it never leaves the
+# server; the VLESS tunnel encrypts the way to the phone).
+xui_sub_port: 2096
+xui_sub_path: /xs/
+xui_sub_updates: 12                # hours; the app's refresh interval (Profile-Update-Interval)
+
+# People moved to another backend (e.g. Remnawave, ADR 0014): token -> that backend's full URL for
+# them. Their link does not change. Tokens are secret: real ones come from the vault.
+sub_moved: "{{ vault_sub_moved | default({}) }}"

@@ -26,6 +26,7 @@ How they are kept here:
 | **Users** | [0004](0004-per-user-dns-identity.md) | Per-user DNS identity | deferred |
 | | [0009](0009-traffic-stats.md) | Traffic per user from the panel database | accepted |
 | | [0010](0010-users-from-telegram.md) | Users managed from Telegram | accepted |
+| | [0015](0015-subscriptions.md) | One subscription link per person, inside the tunnel, swappable backend | proposed |
 | **Monitoring** | [0005](0005-monitoring-placement.md) | Where monitoring runs | accepted |
 | | [0007](0007-reachability-checker.md) | Website reachability checker | accepted |
 | **Automation and delivery** | [0011](0011-panels-from-code.md) | Panel structure from code | accepted |

@@ -24,8 +24,8 @@ SSH certificates, the acme.sh pin, bot operators, MTU 1280 for WireGuard users.
 | | Item | Status |
 |---|---|---|
 | 2.1 | **VLESS from the bot, phase A:** one VLESS client per person on every user VLESS inbound of the server; direct links + QR; follows the person (disable, mark, restore, delete); operators see only their own | done 2026-12-03 (ADR 0010 amendment) |
-| 2.2 | **Phase B: subscription.** One HTTPS link per person listing all their profiles; needs a reverse proxy (nginx) in front of the panel's subscription service | after 2.1 |
-| 2.3 | **Phase C: more protocols,** each an inbound in Ansible, tested in the lab first. Hysteria2 is a candidate (support in 3x-ui still unclear); gRPC is skipped, Xray recommends XHTTP instead | later |
+| 2.2 | **Phase B: subscription.** One link per person listing their VLESS profiles, served only inside the VLESS tunnel, behind our own front so the backend can change (3x-ui today, Remnawave later) without people re-importing ([ADR 0015](adr/0015-subscriptions.md)) | in progress: code on branch `subscriptions`, lab next |
+| 2.3 | **Phase C: more protocols,** each an inbound in Ansible, tested in the lab first. Hysteria2 is a candidate (support in 3x-ui still unclear); gRPC is skipped, Xray recommends XHTTP instead. AmneziaWG (WireGuard with obfuscation; the users' app WG Tunnel supports it) waits: switching means fixing each person's device remotely, one by one | later |
 
 Choices so far: VLESS + REALITY with Vision over TCP, and VLESS + REALITY over XHTTP (Xray's two
 recommended setups). Vision only for new clients: switching existing ones would break their

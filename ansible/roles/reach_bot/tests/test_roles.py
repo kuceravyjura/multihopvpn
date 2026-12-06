@@ -9,8 +9,9 @@ sys.modules["xui_users"] = fake_x
 import bot_users as B, bot_access as A
 
 class Panel:
-    title = "Server 1"
+    key, title = "s1", "Server 1"
     vless_tags = ["inbound-8443"]
+    sub_url = "http://10.211.7.10/s/"
     def __init__(s): s.ibs = {}; s.n = 0; s.vl = {}
     def wg_users(s):
         return [{"id": i, "remark": ib["remark"], "port": 20000 + i, "enable": ib["enable"], "up": 10, "down": 5,
@@ -18,6 +19,8 @@ class Panel:
                 for i, ib in s.ibs.items()]
     def create_vless(s, i, name): s.vl[int(i)] = {"traffic": 0, "name": name}
     def vless_links(s, i, label): return [("TCP", f"vless://uuid@h:8443?type=tcp#{label}")]
+    def sub_link(s, i): return s.sub_url + s.vl[int(i)].get("sub", "sub1") if int(i) in s.vl else ""
+    def new_sub(s, i): s.vl[int(i)]["sub"] = "sub2"; return s.sub_link(i)
     def create_user(s, name, remark=None):
         s.n += 1; c = {"email": f"{name.lower()}-ab12-dev1"}
         s.ibs[s.n] = {"id": s.n, "remark": remark or name, "enable": True, "port": 20000 + s.n, "settings": {"clients": [c]}}
@@ -61,11 +64,12 @@ assert [u["name"] for u in op.users("s1")] == ["Anna"]
 assert len(owner.users("s1")) == 2
 
 # forged callbacks on the owner's user are refused
-for forged in ("send:s1:1", "dis:s1:1", "mark:s1:1", "markyes:s1:1", "dev:s1:1", "u:s1:1", "vl:s1:1"):
+p.create_vless(1, "Mama")                                # the owner's user has VLESS too
+for forged in ("send:s1:1", "dis:s1:1", "mark:s1:1", "markyes:s1:1", "dev:s1:1", "u:s1:1", "vl:s1:1", "vsnew:s1:1"):
     try: op.on_callback(forged); raise SystemExit(f"FORGED ALLOWED: {forged}")
     except RuntimeError: pass
 assert p.ibs[1]["enable"] and p.ibs[1]["remark"] == "Mama"
-assert 1 not in p.vl, "no VLESS made for the owner's user by a forged button"
+assert p.vl[1] == {"traffic": 0, "name": "Mama"}, "no new subscription link for the owner's user by a forged button"
 
 # VLESS: the operator makes it for his own user once; links and QR go to him; the owner is told
 sent.clear(); files.clear()
@@ -73,6 +77,11 @@ op.on_callback("vl:s1:2")
 assert p.vl[2]["name"] == "Anna"
 assert any(c == OP and "vless://" in t for c, t in sent) and any(f[0] == OP and f[1] == "qr.png" for f in files)
 assert any(c == OWNER and "made VLESS for <b>Anna</b>" in t for c, t in sent)
+assert any(c == OP and "http://10.211.7.10/s/sub1" in t for c, t in sent), "the subscription link follows the direct links"
+# a new subscription link: the old one is cut, the operator gets the new one, the owner is told
+sent.clear(); op.on_callback("vsnew:s1:2")
+assert any(c == OP and "s/sub2" in t and "no longer works" in t for c, t in sent)
+assert any(c == OWNER and "new subscription link for <b>Anna</b>" in t for c, t in sent)
 p.vl[2]["traffic"] = 123; op.on_callback("vl:s1:2")
 assert p.vl[2]["traffic"] == 123, "a second press resends, it does not make a new client"
 sent.clear(); op.on_callback("u:s1:2")

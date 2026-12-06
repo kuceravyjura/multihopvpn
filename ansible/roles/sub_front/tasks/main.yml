@@ -1,0 +1,68 @@
+---
+# ADR 0015: the subscription front. nginx on loopback only; the entry server's Xray sends the
+# subscription address here (xray-entry.json.j2). Variables: group_vars/all/subscriptions.yml.
+
+# The package starts nginx with its stock site on port 80 of every address. On Server 1, port 80
+# is open for certificate renewal (acme.sh standalone), so the stock site would answer the
+# internet and block the renewal. Debian's policy-rc.d (exit 101) keeps the package from starting
+# anything during the install; the stock site is removed before nginx first starts.
+- name: Is nginx installed?
+  ansible.builtin.stat:
+    path: /usr/sbin/nginx
+  register: _subf_nginx
+
+- name: Install nginx without starting it
+  when: not _subf_nginx.stat.exists
+  block:
+    - name: Hold service starts during the install
+      ansible.builtin.copy:
+        dest: /usr/sbin/policy-rc.d
+        content: "#!/bin/sh\n# Temporary (role sub_front): no service starts during package installs.\nexit 101\n"
+        mode: "0755"
+
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+  always:
+    - name: Allow service starts again
+      ansible.builtin.file:
+        path: /usr/sbin/policy-rc.d
+        state: absent
+
+- name: No stock site (it would claim port 80 of every address)
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload the subscription front
+
+- name: The front's configuration
+  ansible.builtin.template:
+    src: sub-front.conf.j2
+    dest: /etc/nginx/conf.d/homelab-sub-front.conf
+    owner: root
+    group: root
+    mode: "0600"   # may name moved people's tokens
+  notify: Reload the subscription front
+
+- name: Check the nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode or _subf_nginx.stat.exists
+
+- name: The nginx service runs
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true
+  when: not ansible_check_mode or _subf_nginx.stat.exists   # a dry run installed nothing
+
+- name: Apply the new configuration now
+  ansible.builtin.meta: flush_handlers
+
+- name: The front answers on loopback, and only on the subscription path
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sub_front_port }}/"
+    status_code: 404
+  when: not ansible_check_mode

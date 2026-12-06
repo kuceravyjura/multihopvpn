@@ -18,3 +18,9 @@ xui_test_user: true
 
 # Management through the relay (roadmap 4.7): the lab entry reaches its own services through vm-exit.
 xui_reverse_exit: vm-exit
+
+# Subscriptions (ADR 0015): served only through the VLESS tunnel. The lab client test fetches the
+# test user's subscription by address; the name is for phone tests (apps that keep private
+# addresses outside the tunnel).
+sub_enabled: true
+sub_names: [sub.lab.internal]
