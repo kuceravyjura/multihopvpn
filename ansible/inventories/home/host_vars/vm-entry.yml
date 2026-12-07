@@ -20,7 +20,7 @@ xui_test_user: true
 xui_reverse_exit: vm-exit
 
 # Subscriptions (ADR 0015): served only through the VLESS tunnel. The lab client test fetches the
-# test user's subscription by address; the name is for phone tests (apps that keep private
-# addresses outside the tunnel).
+# test user's subscription by address. Happ worked with the .alt name in the Android test.
+# This also avoids the private-name routing rules that can affect .internal names.
 sub_enabled: true
-sub_names: [sub.lab.internal]
+sub_names: [sub.lab.alt]

@@ -81,23 +81,42 @@ app (through its VLESS profile)
   app refuses `http://`, the lab test shows it.
 - With the VPN off, the app's fetch simply fails (private address), and it keeps the last list.
 
-### 3. The bot
+### 3. The overlap rule (how changes reach people)
+
+A subscription inside the tunnel updates only while at least one of the person's profiles still
+connects. So every planned change to user inbounds goes **overlap first**:
+
+1. **Add** the new inbound (new port, keys, camouflage name, server) next to the old one.
+2. **Wait** at least one refresh cycle (`xui_sub_updates`, 12 h; better a day, since phones that
+   were off refresh later), so every app has fetched the list with both.
+3. **Remove** the old one only then.
+
+Never change an inbound in place (same tag, new keys or port) on a server people use: their apps
+lose the old profile and cannot fetch the new one through it.
+
+**What the subscription cannot fix:** a sudden block of the entry's address. The tunnel is down, so
+nothing can be fetched; a public subscription on the same server would die with the same address,
+which is why there is none. Recovery then goes through the bot (Server 2, reached through
+Telegram): new direct links. Real resilience comes from more than one entry in each person's list
+(fleet, ADR 0014): one surviving entry carries the update.
+
+### 4. The bot
 
 Shows, per VLESS person: the direct links + QR (to get started), then the subscription URL + QR and
 one line: "turn on *update through proxy* in the app". A new button "🔄 new subscription link"
 regenerates the `subId` (cuts a leaked link). Operators see only their own people (same check as
 phase A).
 
-### 4. Panel and front from code (branch `subscriptions`)
+### 5. Operator-managed panel and Ansible-managed front
 
 Variables in `group_vars/all/subscriptions.yml`, switched on per entry server (`sub_enabled`).
 
-- **`xui_config` → `subscription.yml`:** 3x-ui's subscription server on `127.0.0.1:2096`, plain
-  HTTP, path `/xs/`, refresh 12 h, base64 on, built-in page off (`subProfileMode: none`: it shows
-  every config), JSON/Clash off. 3x-ui 3.11 has no CLI flag or token-scoped API for these, so they
-  are written to the panel database **with the panel stopped** (the 2026-12-01 lesson in the
-  `certs` role), only when something differs. Stopping the panel stops Xray: a few seconds' drop
-  for users, once.
+- **3x-ui subscription settings:** the production operator configures subscriptions in the panel.
+  Enable the plain HTTP listener on `127.0.0.1:2096` with path `/xs/`, no domain override or TLS
+  files, 12-hour refresh, base64 output, and the built-in profile page, JSON, and Clash disabled.
+  The Ansible preflight checks the saved values read-only and verifies the live loopback binding
+  before installing the front or applying its Xray routes. A panel restart can interrupt existing
+  VPN clients. Plan panel changes separately from the Ansible rollout.
 - **`sub_front` role:** nginx on `127.0.0.1:2097`. `/s/<token>` (8–64 safe characters) goes to the
   token's backend, GET/HEAD only; everything else gets 404; no access log (the URL is the secret).
   Installed with Debian's `policy-rc.d` held, so the stock site never answers on port 80 (open on
@@ -111,20 +130,27 @@ Variables in `group_vars/all/subscriptions.yml`, switched on per entry server (`
 - **Bot:** `sub_url` per panel (from the inventory); the subscription link + QR after the direct
   links; "🔄 New subscription link" = a new `subId` on both inbounds (`/clients/update`, in the
   bot's `node-sync` scope). Tests: `test_vless.py`, `test_roles.py` (a forged button is refused).
-- **Lab:** on `vm-entry`; the test user's `sub.txt`; `lab-client-test.sh` checks the link through the
-  tunnel, a malformed token (404 from the front), and no answer outside the tunnel.
+- **Lab:** the disposable test panel on `vm-entry` seeds its own subscription settings for the
+  from-zero build. Only lab hosts with the test user enabled and outside the VPS group use this
+  fixture. `lab-client-test.sh` checks the test user's subscription through the tunnel, a malformed
+  token (404 from the front), and no answer outside the tunnel.
 - Later: a probe on Server 2 fetching one test subscription through the reverse tunnel.
 
 **Lab, 2026-12-06** ([run 47698065464](https://github.com/kuceravyjura/multihopvpn/actions/runs/47698065464),
-`home`, fresh VMs, 8 min 25 s): build from zero and the second run passed (the second run changed
-only SSH hardening, so the settings are written once); the client test passed, including:
+`home`, fresh VMs, build-from-zero step 6 min 52 s): the build and second run passed (the second
+run changed only SSH hardening). The client test passed, including:
 subscription through the tunnel lists the test user's link; a malformed token gets the front's 404;
 outside the tunnel the address does not answer. Checked by hand on `vm-entry`: the links carry
 `sub_link_host` (the server's public address), not the loopback address the request came to;
 `/clients/update` with a new `subId` cuts the old link at once and the new one lists the profile.
 
-Still open: a phone test with real apps (update through the proxy; the address vs the
-`.internal` name); production (Server 1: `sub_link_host` = the bot's endpoint domain).
+**Android phone test, 2026-12-07:** Happ worked with the direct profile and the `sub.lab.alt`
+subscription. v2rayNG imported the direct VLESS profile, but the subscription did not work on the
+first attempt. Retest with the direct profile connected and **Allow insecure HTTP address** enabled
+for this lab subscription. The cause of the first failure has not been confirmed.
+
+Still open: v2rayNG retest, the remaining phone checks below, and production (Server 1:
+`sub_link_host` = the bot's endpoint domain).
 
 ## Lab test (decides the open points)
 
@@ -134,14 +160,18 @@ On vm-entry, with a real phone:
    phones, with per-app split tunneling that leaves Russian apps outside the VPN. A VLESS app must
    keep that habit. Candidates: v2rayNG, Hiddify, Happ (Android); one for iOS. For each, check:
    - **per-app split tunneling** (Android; iOS allows no per-app VPN for normal apps at all);
-   - **no open local proxy port** that other apps on the phone could use to find the server's
-     address (Xray-based apps often run a local SOCKS/HTTP port; the WireGuard app has none);
+   - **local proxy isolation:** keep LAN sharing off. Any enabled SOCKS or HTTP proxy must require
+     authentication. On the tested app and Android versions, verify that an app excluded from the
+     VPN cannot send traffic through either proxy without valid credentials and that subscription
+     refresh still works with these settings;
    - VLESS + REALITY over TCP with Vision **and** over XHTTP;
-   - updates a subscription **through its own profile**, with a `.internal` name, a private IP,
-     or both; accepts `http://`.
+   - updates the `http://` subscription at `sub.lab.alt` **through its own profile**.
 2. Traffic headers pass through the front (the app shows used traffic).
 3. The same token served first by 3x-ui, then by Remnawave (lab fleet), with no re-import.
-4. Undo: `subEnable: false` and the front off; the direct links keep working throughout.
+4. Rehearse rollback: restore the prior Xray routes and remove the nginx front configuration.
+   Verify that existing WireGuard and direct VLESS still connect. The operator restores any
+   changed subscription settings through the panel. A full database restore is for recovery
+   because it can overwrite user state added after the backup.
 
 Then staging → Server 1.
 
@@ -150,6 +180,6 @@ Then staging → Server 1.
 - No app chosen yet (2026-12-05): the lab test above picks one. Subscriptions help only VLESS
   users; WireGuard people (most of them today) keep `.conf` + QR. Their app is **WG Tunnel**
   (Android, open source, v5.10.1 on 2026-12-04): WireGuard and AmneziaWG only, no VLESS, no
-  subscriptions; per-app split tunneling; an optional local SOCKS5/HTTP proxy mode (must stay off,
-  see the local-port check above). So VLESS people need a second app anyway.
+  subscriptions; per-app split tunneling; an optional local SOCKS5/HTTP proxy mode. So VLESS people
+  need a second app anyway.
 - Server 2's backup profiles in the same list later (through the front's merge)?

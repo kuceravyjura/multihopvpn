@@ -1,0 +1,31 @@
+---
+# Seed the disposable panel from the from-zero lab build. The caller confines this fixture to
+# lab test-user hosts outside the production VPS group. x-ui holds its settings in memory.
+- name: Update the disposable panel fixture
+  block:
+    - name: Stop the lab panel
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: stopped
+
+    - name: Seed the lab subscription settings
+      ansible.builtin.command:
+        argv:
+          - sqlite3
+          - /etc/x-ui/x-ui.db
+          - >-
+            begin;
+            {% for k, v in _sub_diff.items() %}
+            delete from settings where key = '{{ k }}';
+            insert into settings (key, value) values ('{{ k }}', '{{ v | replace("'", "''") }}');
+            {% endfor %}
+            commit;
+      changed_when: true
+  always:
+    - name: Start the lab panel again
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: started
+
+- name: Verify the seeded lab subscription settings
+  ansible.builtin.include_tasks: panel_settings.yml
