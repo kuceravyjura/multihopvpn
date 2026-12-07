@@ -34,6 +34,20 @@ for p in 1080:vless 1081:wireguard; do
     [ "$code" = 200 ] || fail=1
   done
 done
+# Subscription (ADR 0015), when the build made one: through the VLESS tunnel it must list the test
+# user's link; a malformed token gets the front's 404; without the tunnel the address must not answer at all.
+if [ -s "$D/sub.txt" ]; then
+  sub=$(head -1 "$D/sub.txt"); uid=$(sed -n 's#^vless://\([^@]*\)@.*#\1#p' "$D/vless.txt")
+  body=$(curl -s --max-time 25 --socks5-hostname 127.0.0.1:1080 "$sub")
+  if printf '%s' "$body" | base64 -d 2>/dev/null | grep -q "vless://$uid@"; then
+    echo "subscription through the tunnel: lists the test user's link"
+  else echo "FAIL: subscription through the tunnel: no link for the test user"; fail=1; fi
+  code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 --socks5-hostname 127.0.0.1:1080 "${sub%/*}/x")
+  echo "subscription, malformed token (front) -> $code"; [ "$code" = 404 ] || fail=1
+  if curl -s -o /dev/null --max-time 5 "$sub"; then echo "FAIL: subscription answered outside the tunnel"; fail=1
+  else echo "subscription outside the tunnel: no answer (as it should be)"; fi
+fi
+
 sleep 12   # Xray reports traffic to the panel about every 10 s
 after=$(relay_bytes)
 echo "exit relay inbound: +$((after - before)) bytes during the test"

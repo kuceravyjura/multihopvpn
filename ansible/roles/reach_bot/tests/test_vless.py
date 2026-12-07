@@ -49,8 +49,9 @@ class FakePanel:
             hit = 0
             for ib in self.ibs.values():
                 for c in ib["settings"].get("clients", []):
-                    if c.get("email") == email:
-                        c["enable"] = body["enable"]; hit += 1
+                    if c.get("email") == email:   # the whole client is sent; XHTTP drops Vision again
+                        c.update({k: v for k, v in body.items() if k != "flow" or ib["streamSettings"]["network"] == "tcp"})
+                        hit += 1
             assert hit, "update of an unknown client"
             return None
         if path.startswith("/clients/del/"):
@@ -108,6 +109,18 @@ for kind, link in links:
 # the person's VLESS shows in wg_users (bot screens, stats)
 u = p.wg_users()[0]
 assert u["tag"] == "inbound-24000" and u["vless"]["email"] == c8443["email"]
+
+# subscription (ADR 0015): our URL + the person's subId; a new one replaces it on both inbounds,
+# keeps the identity and Vision; no URL configured = no link
+assert p.sub_link(4) == "", "no subscription URL on this server"
+p.sub_url = "http://10.211.7.10/s/"
+old = p.sub_link(4)
+assert old == p.sub_url + c8443["subId"], old
+new = p.new_sub(4)
+assert new != old and new.startswith(p.sub_url) and c8443["subId"] == c11139["subId"] == new.rsplit("/", 1)[1]
+assert c8443["flow"] == X.VISION and "flow" not in c11139 and c8443["id"] == c11139["id"]
+assert p.sub_link(4) == new
+p.sub_url = ""
 
 # disable / enable follow the person on both inbounds; the old client is untouched
 p.set_enable(4, False, remark="[del] Anna #op200")

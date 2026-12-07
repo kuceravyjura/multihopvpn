@@ -49,7 +49,10 @@
     - role: geodata             # nightly block-list refresh for Xray (ADR 0008)
       tags: [geodata]
       when: geodata_enabled | default(false)
-    - role: xui_config          # panel structure from code (ADR 0011); after geodata (block list)
+    - role: sub_front           # subscription front, loopback only (ADR 0015); before Xray points at it
+      tags: [sub_front, xui_config]
+      when: sub_enabled | default(false) | bool
+    - role: xui_config         # panel structure from code (ADR 0011); after geodata (block list)
       tags: [xui_config]
       when: xui_config_enabled | default(false) | bool
     - role: reach               # website reachability agent (ADR 0007)

@@ -1,0 +1,37 @@
+---
+# ADR 0015: verify the operator-managed panel settings before changing nginx or Xray.
+- name: Subscription settings wanted
+  ansible.builtin.set_fact:
+    _sub_want:
+      subEnable: "true"
+      subListen: "127.0.0.1"
+      subPort: "{{ xui_sub_port | string }}"
+      subPath: "{{ xui_sub_path }}"
+      subDomain: ""                # any Host: the front sets it to the server's public address
+      subCertFile: ""              # plain HTTP on loopback
+      subKeyFile: ""
+      subUpdates: "{{ xui_sub_updates | string }}"
+      subEncrypt: "true"
+      subJsonEnable: "false"
+      subClashEnable: "false"
+      subProfileMode: "none"       # the built-in page shows every config: off
+
+- name: Subscription settings the panel has
+  ansible.builtin.command:
+    argv: [sqlite3, -readonly, -separator, "=", /etc/x-ui/x-ui.db,
+           "select key, value from settings where key in ({{ _sub_want.keys() | map('regex_replace', '^(.*)$', \"'\\1'\") | join(',') }});"]
+  register: _sub_have_raw
+  changed_when: false
+  check_mode: false
+
+# Require explicit values so a panel upgrade cannot silently change an implicit default.
+- name: What differs
+  ansible.builtin.set_fact:
+    _sub_diff: >-
+      {%- set d = {} -%}
+      {%- for k, v in _sub_want.items() if _sub_have.get(k) != v -%}
+      {%- set _ = d.update({k: v}) -%}
+      {%- endfor -%}
+      {{ d }}
+  vars:
+    _sub_have: "{{ dict(_sub_have_raw.stdout_lines | map('split', '=', 1)) }}"

@@ -37,6 +37,14 @@
                                 "port": "{{ xui_reverse_ports | join(',') }}"},
                                {"action": "block"}]}},
 {% endif %}
+{% if sub_enabled | bool %}
+  {#- Subscriptions (ADR 0015): the subscription address exists only here. Whatever port the app
+      asked for, the connection goes to the front on loopback; nothing else is reachable this way. #}
+  {"tag": "sub-front", "protocol": "freedom",
+   "settings": {"redirect": "127.0.0.1:{{ sub_front_port }}",
+                "finalRules": [{"action": "allow", "network": "tcp", "ip": ["127.0.0.1/32"], "port": "{{ sub_front_port }}"},
+                               {"action": "block"}]}},
+{% endif %}
   {"tag": "blocked", "protocol": "blackhole", "settings": {}},
   {"tag": "dns-out", "protocol": "dns"}
 ],
@@ -53,6 +61,14 @@
      "network": "tcp", "outboundTag": "reverse-local"},
     {"type": "field", "ruleTag": "Management through the relay: nothing else",
      "inboundTag": ["reverse-in"], "outboundTag": "blocked"},
+{% endif %}
+{% if sub_enabled | bool %}
+    {"type": "field", "ruleTag": "Subscriptions: the subscription address answers here, inside the tunnel",
+     "ip": ["{{ sub_address }}/32"], "network": "tcp", "outboundTag": "sub-front"},
+{% if sub_names | length > 0 %}
+    {"type": "field", "ruleTag": "Subscriptions: the same by name",
+     "domain": {{ sub_names | map('regex_replace', '^', 'full:') | list | to_json }}, "network": "tcp", "outboundTag": "sub-front"},
+{% endif %}
 {% endif %}
     {"type": "field", "ruleTag": "Monitoring: the relay probe always goes through the primary exit",
      "inboundTag": ["{{ xui_relay_probe_tag }}"], "outboundTag": "{{ xui_relay.tag }}"},

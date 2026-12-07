@@ -60,10 +60,11 @@ class Panel:
     """One server's panel. base = https://<tunnel-ip>:<port><secret path> (over the management tunnel)."""
 
     def __init__(self, key, title, base, token, endpoint_host, port_lo, port_hi, dns="1.1.1.1, 1.0.0.1",
-                 vless_tags=()):
+                 vless_tags=(), sub_url=""):
         self.key, self.title, self.base, self.token = key, title, base.rstrip("/"), token
         self.endpoint_host, self.port_lo, self.port_hi, self.dns = endpoint_host, port_lo, port_hi, dns
         self.vless_tags = list(vless_tags)   # user VLESS inbounds, in link order
+        self.sub_url = sub_url               # subscription URL up to the token (ADR 0015), "" = none
         # The panel's certificate is for its public name; the call goes over the management tunnel
         # to the tunnel address, so the name cannot match. The tunnel itself is the trust anchor.
         self._ctx = ssl.create_default_context()
@@ -212,6 +213,21 @@ class Panel:
              "subId": secrets.token_hex(8), "comment": LINK + ib["tag"]}
         self._call("/clients/add", {"client": c, "inboundIds": ids})
         return self._vless()[ib["tag"]]
+
+    def sub_link(self, inbound_id):
+        """The person's subscription link (ADR 0015): our URL + their VLESS client's subId; "" if
+        this server serves none or the person has no VLESS yet."""
+        v = self._vless().get(self.get(inbound_id).get("tag", ""))
+        sub_id = (v or {}).get("client", {}).get("subId", "")
+        return self.sub_url + sub_id if self.sub_url and sub_id else ""
+
+    def new_sub(self, inbound_id):
+        """A new subId for the person: the old subscription link stops answering. Returns the new link."""
+        v = self._vless().get(self.get(inbound_id).get("tag", ""))
+        if not v:
+            raise RuntimeError("this user has no VLESS")
+        self._call(f"/clients/update/{v['email']}", {**v["client"], "subId": secrets.token_hex(8)})
+        return self.sub_link(inbound_id)
 
     def vless_links(self, inbound_id, label):
         """[(transport, vless:// link)] for the person's client, one per inbound, in vless_tags order."""

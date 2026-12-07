@@ -121,6 +121,22 @@ class UsersUI:
             self.say(f"<b>{kind}</b>\n<code>{h(link)}</code>")
             self.send_file("sendPhoto", "photo", "qr.png", X.qr_png(link), chat_id=self.chat,
                            caption=f"{label} · VLESS {kind} · {panel.title}")
+        self.send_sub(panel, u)
+
+    def send_sub(self, panel, u, new=False):
+        """The subscription link (ADR 0015): one URL that keeps the app's profiles up to date. It
+        answers only through the VPN itself, so it comes after the direct links."""
+        link = panel.sub_link(u["id"])
+        if not link:
+            return None
+        label = u["name"] or "user"
+        self.say(f"{'🔄 New' if new else '📥'} <b>subscription</b> · {h(label)} · {panel.title}\n<code>{h(link)}</code>\n"
+                 "1. Connect with a link above first. 2. Add this as a subscription in the same app. "
+                 "3. Turn on <i>update through proxy</i> (or similar): the link works only inside the VPN."
+                 + ("\nThe old subscription link no longer works." if new else ""),
+                 [[("🔄 New subscription link", f"vsnew:{panel.key}:{u['id']}")]])
+        return self.send_file("sendPhoto", "photo", "qr.png", X.qr_png(link), chat_id=self.chat,
+                              caption=f"{label} · subscription · {panel.title}")
 
     def users(self, key):
         """This chat's users on one panel, with name/operator/marked parsed from the remark."""
@@ -246,6 +262,15 @@ class UsersUI:
                 self.say(f"🔗 VLESS made for <b>{h(u['name'])}</b>.")
                 self.tell_owner(f"made VLESS for <b>{h(u['name'])}</b> ({p.title}).")
             return self.send_vless(p, u)
+        if cmd == "vsnew":
+            key, iid = a[0], int(a[1])
+            u = self.user(key, iid)   # ownership checked against the panel: a forged button stops here
+            p = self.panels[key]
+            if u["marked"] or not u.get("vless") or not p.sub_url:
+                return self.on_callback(f"u:{key}:{iid}")
+            p.new_sub(iid)
+            self.tell_owner(f"new subscription link for <b>{h(u['name'])}</b> ({p.title}).")
+            return self.send_sub(p, u, new=True)
         if cmd == "dev":
             self.user(a[0], a[1])
             self.state[self.chat] = ("device", a[0], int(a[1]))

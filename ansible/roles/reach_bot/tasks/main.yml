@@ -51,7 +51,9 @@
                    ~ (_s.webBasePath | regex_replace('/$', '')),
            'port_lo': hostvars[item.item.host].firewall_user_udp_range.split('-')[0],
            'port_hi': hostvars[item.item.host].firewall_user_udp_range.split('-')[1],
-           'vless_tags': item.item.vless_tags | default(_vless_tags)}] }}
+           'vless_tags': item.item.vless_tags | default(_vless_tags),
+           'sub_url': ('http://' ~ hostvars[item.item.host].sub_address ~ hostvars[item.item.host].sub_path)
+                      if hostvars[item.item.host].sub_enabled | default(false) | bool else ''}] }}
   vars:
     _s: "{{ dict(item.stdout_lines | map('split', '=', 1)) }}"
     # The server's user VLESS inbounds, from the same list the build uses (xui_inbounds): every

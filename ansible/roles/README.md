@@ -14,6 +14,7 @@ New roles and upgrades run in the lab first (runbook 15), then go through a pull
 | `xui` | servers | Pinned 3x-ui release (checksum checked), restore from backup when the host has none | ADR 0003 |
 | `xui_config` | servers | Panel structure from code: login, inbounds, relay, routing, WARP; keys generated once and kept | ADR 0011 |
 | `certs` | servers | Public certificate per server (acme.sh: domain or IP address; self-signed in the lab), readers restarted at night | runbook 17 |
+| `sub_front` | entry | Subscription front: nginx on loopback, reached only through the VLESS tunnel; maps each person's token to their backend (3x-ui today, another one for moved people) | ADR 0015 |
 | `geodata` | entry | Nightly block-list refresh, tested before Xray restarts, rolled back on failure | ADR 0008 |
 | `adguard` | exit | AdGuard Home: DoH/DoT/DoQ for known clients only, plain DNS closed to the internet | runbook 05 |
 | `decoy_site` | exit | nginx with a small generated website: the relay's Reality camouflage and DoH front | ADR 0006 |
