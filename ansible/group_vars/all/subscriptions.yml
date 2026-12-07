@@ -3,7 +3,7 @@
 # Here (group_vars/all), not in a role's defaults, so the bot's host can read an entry server's
 # values through hostvars.
 #
-#   app ──(its own VLESS profile)──► http://<sub_address>/<sub_path>/<token>
+#   app ──(its own VLESS profile)──► http://<subscription host>/<sub_path>/<token>
 #     entry server's Xray: that address → freedom, redirected to the front on 127.0.0.1
 #       front (nginx, role sub_front) ──► 3x-ui's subscription server (127.0.0.1)   today
 #                                     └─► another backend for moved tokens (sub_moved)  later
@@ -13,12 +13,11 @@
 
 sub_enabled: false                 # per entry server (host_vars)
 
-# The address in people's subscription links. Nothing listens on it anywhere: the entry server's
-# Xray answers it for traffic that came through the tunnel. A private address, so an app that
-# fetches with the VPN off sends nothing towards the internet (lab test, ADR 0015: apps that route
-# private addresses outside the tunnel need a name instead, sub_names).
+# Private address intercepted by Xray for subscription requests through the tunnel.
 sub_address: 10.211.7.10
-sub_names: []                      # names routed the same way (e.g. a made-up .internal name)
+# Xray also routes these names. The bot advertises the first name, or sub_address when empty.
+# Keep the first name stable after issuing URLs.
+sub_names: []
 sub_path: /s/                      # the person's token follows
 sub_front_port: 2097               # the front, on 127.0.0.1
 

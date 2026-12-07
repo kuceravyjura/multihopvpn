@@ -40,7 +40,8 @@ VLESS client -> Xray subscription route -> nginx on 127.0.0.1:2097
   `sub_names`. A `freedom` outbound with a fixed redirect sends requests to nginx. The client
   uses HTTP inside the encrypted VLESS tunnel. The front adds no public listener or firewall
   opening. The lab uses a private-address destination for the CLI test and `sub.lab.alt` for
-  the Android test.
+  the Android test. The bot advertises the first configured name, falling back to the private
+  address when the list is empty. Keep the advertised name stable after clients import it.
 - **HTTP front.** nginx accepts GET and HEAD on `/s/<token>` for tokens of 8–64 URL-safe
   characters and returns 404 for other paths. It disables access logging because the URL contains
   a credential. It sets the backend's `Host` header to `sub_link_host` so 3x-ui advertises the
