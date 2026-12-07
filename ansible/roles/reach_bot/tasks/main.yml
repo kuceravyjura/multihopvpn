@@ -52,10 +52,13 @@
            'port_lo': hostvars[item.item.host].firewall_user_udp_range.split('-')[0],
            'port_hi': hostvars[item.item.host].firewall_user_udp_range.split('-')[1],
            'vless_tags': item.item.vless_tags | default(_vless_tags),
-           'sub_url': ('http://' ~ hostvars[item.item.host].sub_address ~ hostvars[item.item.host].sub_path)
+           'sub_url': ('http://' ~ _sub_host ~ hostvars[item.item.host].sub_path)
                       if hostvars[item.item.host].sub_enabled | default(false) | bool else ''}] }}
   vars:
     _s: "{{ dict(item.stdout_lines | map('split', '=', 1)) }}"
+    _sub_host: >-
+      {{ hostvars[item.item.host].sub_names | default([]) | first
+         | default(hostvars[item.item.host].sub_address) }}
     # The server's user VLESS inbounds, from the same list the build uses (xui_inbounds): every
     # vless inbound except the relay hop. A new one in Ansible shows up in the bot by itself.
     _vless_tags: >-
