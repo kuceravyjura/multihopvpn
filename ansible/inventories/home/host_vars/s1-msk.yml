@@ -79,6 +79,13 @@ firewall_user_udp_range: "20000-29999"
 # runbook 15). Routing, relay list and camouflage change through git, not clicks.
 xui_config_enabled: true
 xui_public_address: "{{ vault_s1_public_ip }}"
+
+# ADR 0015: stable subscription hostname for clients that bypass private IPs.
+sub_enabled: true
+sub_manage_panel: true
+sub_names: [sub.s1.alt]
+sub_link_host: "{{ vault_s1_domain }}"
+
 # The relay goes to Server 3 since 2026-12-04 (the hidden exit); Server 2's address is filtered from
 # Russia. Not Server 2 as a second exit while that lasts: the balancer's observatory would keep
 # opening connections to the listed address. When no exit is alive, relayed traffic leaves directly

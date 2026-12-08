@@ -1,7 +1,7 @@
 # ADR 0015: Per-user VLESS subscriptions over the tunnel
 
-**Status:** proposed. The implementation has been exercised in the lab. A production pilot and
-client selection are pending.
+**Status:** accepted. The Server 1 production pilot passed on 2026-12-08 with Happ on Android.
+Compatibility with other clients and backend migration remain open.
 
 Related decisions: [ADR 0010](0010-users-from-telegram.md) covers bot-managed users and direct
 VLESS profiles, and [ADR 0014](0014-fleet.md) covers the Remnawave fleet.
@@ -107,15 +107,13 @@ an older snapshot can overwrite intervening user changes.
 | Manual lab checks | The profiles advertised the configured endpoint. Rotating the test client's `subId` invalidated the previous URL and the new URL returned the profile. |
 | Android lab, 2026-12-07 | Happ imported the direct profile and refreshed the subscription at `sub.lab.alt`. v2rayNG imported the direct profile but subscription refresh failed on the first attempt. The cause remains undetermined. |
 | Subscription deployment preflight | Preview accepted matching panel settings. A deliberate mismatch stopped before nginx with zero changes. A live lab client rerun passed the inside-tunnel, malformed-token, and outside-tunnel checks. |
+| Lab rollback | Removing the subscription route and nginx front preserved WireGuard and direct VLESS. Reapplying both restored the subscription and passed the client test. |
+| Server 1 pilot, 2026-12-08 | A real client refreshed over TCP and XHTTP, received both profiles, and got HTTP 404 for a malformed token. The same URL was unreachable outside the tunnel. The bot delivered the subscription QR and Happ imported both profiles. An existing WireGuard profile worked after rollout. All 20 enabled panel inbounds remained in live Xray, and nginx left port 80 available for ACME. |
 
 ### Remaining validation
 
 - Retest v2rayNG with a working direct profile and HTTP subscription addresses allowed. Record
-  the tested app and Android versions. Verify per-app routing, both VLESS transports, and the
-  refresh path before selecting a supported client.
+  the tested app and Android versions. Verify per-app routing before expanding client support.
 - Keep LAN sharing disabled. For each enabled local SOCKS or HTTP proxy, verify on the device that
   an excluded app without valid credentials cannot relay traffic and that refresh still works.
 - Verify traffic headers in the client and rehearse a backend transition with the same URL.
-- Rehearse the rollback in staging. For the Server 1 pilot, confirm that `sub_link_host` matches
-  the bot endpoint, test the same URL through and outside the tunnel, and verify existing
-  WireGuard and direct VLESS clients before and after the change.
