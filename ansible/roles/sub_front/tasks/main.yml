@@ -5,42 +5,50 @@
 - name: Check subscription settings in the panel
   ansible.builtin.include_tasks: panel_settings.yml
 
+- name: Manage subscription settings through the panel API
+  ansible.builtin.include_tasks: panel_api.yml
+  when: sub_manage_panel | bool and _sub_diff | length > 0
+
 - name: Seed the test panel settings in the from-zero lab
   ansible.builtin.include_tasks: lab_panel_fixture.yml
   when:
     - not ansible_check_mode
+    - not sub_manage_panel | bool
     - inventory_hostname in groups.get('lab', [])
     - inventory_hostname not in groups.get('vps', [])
     - xui_test_user | default(false) | bool
     - _sub_diff | length > 0
 
-- name: Require the panel subscription settings before changing the front
-  ansible.builtin.assert:
-    that: _sub_diff | length == 0
-    fail_msg: >-
-      Configure these 3x-ui subscription settings in the panel, then rerun:
-      {{ _sub_diff.keys() | join(', ') }}. See ADR 0015.
+- name: Verify the configured panel subscription listener
+  when: not (ansible_check_mode and sub_manage_panel | bool and _sub_diff | length > 0)
+  block:
+    - name: Require the panel subscription settings before changing the front
+      ansible.builtin.assert:
+        that: _sub_diff | length == 0
+        fail_msg: >-
+          Configure these 3x-ui subscription settings in the panel, or opt in to
+          sub_manage_panel for this host: {{ _sub_diff.keys() | join(', ') }}. See ADR 0015.
 
-- name: The panel subscription server answers on loopback
-  ansible.builtin.wait_for:
-    host: 127.0.0.1
-    port: "{{ xui_sub_port }}"
-    timeout: 30
-  check_mode: false
+    - name: The panel subscription server answers on loopback
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ xui_sub_port }}"
+        timeout: 30
+      check_mode: false
 
-- name: Inspect the panel subscription listener
-  ansible.builtin.command:
-    argv: [ss, -H, -ltn, "sport = :{{ xui_sub_port }}"]
-  register: _sub_listener
-  changed_when: false
-  check_mode: false
+    - name: Inspect the panel subscription listener
+      ansible.builtin.command:
+        argv: [ss, -H, -ltn, "sport = :{{ xui_sub_port }}"]
+      register: _sub_listener
+      changed_when: false
+      check_mode: false
 
-- name: Require an IPv4 loopback-only panel subscription listener
-  ansible.builtin.assert:
-    that:
-      - _sub_listener.stdout_lines | length == 1
-      - _sub_listener.stdout.split()[3] == '127.0.0.1:' ~ xui_sub_port
-    fail_msg: "The panel subscription port must listen only on 127.0.0.1:{{ xui_sub_port }}."
+    - name: Require an IPv4 loopback-only panel subscription listener
+      ansible.builtin.assert:
+        that:
+          - _sub_listener.stdout_lines | length == 1
+          - _sub_listener.stdout.split()[3] == '127.0.0.1:' ~ xui_sub_port
+        fail_msg: "The panel subscription port must listen only on 127.0.0.1:{{ xui_sub_port }}."
 
 # The package starts nginx with its stock site on port 80 of every address. On Server 1, port 80
 # is open for certificate renewal (acme.sh standalone), so the stock site would answer the

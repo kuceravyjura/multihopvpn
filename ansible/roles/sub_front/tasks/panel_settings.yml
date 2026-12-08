@@ -1,19 +1,19 @@
 ---
-# ADR 0015: verify the operator-managed panel settings before changing nginx or Xray.
+# ADR 0015: verify the saved panel settings before changing nginx or Xray.
 - name: Subscription settings wanted
   ansible.builtin.set_fact:
     _sub_want:
-      subEnable: "true"
+      subEnable: true
       subListen: "127.0.0.1"
-      subPort: "{{ xui_sub_port | string }}"
+      subPort: "{{ xui_sub_port | int }}"
       subPath: "{{ xui_sub_path }}"
       subDomain: ""                # any Host: the front sets it to the server's public address
       subCertFile: ""              # plain HTTP on loopback
       subKeyFile: ""
-      subUpdates: "{{ xui_sub_updates | string }}"
-      subEncrypt: "true"
-      subJsonEnable: "false"
-      subClashEnable: "false"
+      subUpdates: "{{ xui_sub_updates | int }}"
+      subEncrypt: true
+      subJsonEnable: false
+      subClashEnable: false
       subProfileMode: "none"       # the built-in page shows every config: off
 
 - name: Subscription settings the panel has
@@ -29,8 +29,11 @@
   ansible.builtin.set_fact:
     _sub_diff: >-
       {%- set d = {} -%}
-      {%- for k, v in _sub_want.items() if _sub_have.get(k) != v -%}
-      {%- set _ = d.update({k: v}) -%}
+      {%- for k, v in _sub_want.items() -%}
+      {%- set stored = v | string | lower if v is boolean else v | string -%}
+      {%- if _sub_have.get(k) != stored -%}
+      {%- set _ = d.update({k: stored}) -%}
+      {%- endif -%}
       {%- endfor -%}
       {{ d }}
   vars:

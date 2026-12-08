@@ -1,0 +1,86 @@
+---
+- name: Read the existing build credential for 3x-ui
+  ansible.builtin.slurp:
+    src: /root/.homelab/xui-panel.json
+  register: _sub_panel_login_file
+  no_log: true
+
+- name: Save subscription settings through the 3x-ui settings API
+  vars:
+    _sub_panel_login: "{{ _sub_panel_login_file.content | b64decode | from_json }}"
+    _sub_panel_api: "{{ _sub_panel_login.base | regex_replace('/$', '') }}/panel/api/setting"
+  module_defaults:
+    ansible.builtin.uri:
+      method: POST
+      body_format: json
+      headers:
+        Authorization: "Bearer {{ _sub_panel_login.token }}"
+      follow_redirects: none
+      use_proxy: false
+      validate_certs: false  # the panel certificate names its public endpoint
+  block:
+    - name: Require the existing panel API credential to use loopback
+      ansible.builtin.assert:
+        that: _sub_panel_login.base | urlsplit('hostname') == '127.0.0.1'
+      no_log: true
+
+    - name: Read current settings for a complete update payload
+      ansible.builtin.uri:
+        url: "{{ _sub_panel_api }}/all"
+        body: {}
+      register: _sub_panel_before
+      failed_when: >-
+        not (_sub_panel_before.json.success | default(false)) or
+        _sub_want.keys() | difference((_sub_panel_before.json.obj | default({})).keys()) | length > 0
+      check_mode: false
+      no_log: true
+
+    - name: Show the subscription settings requiring a change
+      ansible.builtin.debug:
+        msg: "3x-ui restart required to apply: {{ _sub_diff.keys() | join(', ') }}"
+      changed_when: ansible_check_mode
+
+    - name: Update and verify the panel settings
+      when: not ansible_check_mode
+      block:
+        - name: Save only the intended changes in the full settings document
+          ansible.builtin.uri:
+            url: "{{ _sub_panel_api }}/update"
+            body: "{{ _sub_panel_before.json.obj | combine(_sub_want) }}"
+          register: _sub_panel_saved
+          failed_when: not (_sub_panel_saved.json.success | default(false))
+          changed_when: true
+          no_log: true
+
+        - name: Verify the resulting settings document before restarting
+          ansible.builtin.uri:
+            url: "{{ _sub_panel_api }}/all"
+            body: {}
+          register: _sub_panel_after
+          failed_when: >-
+            not (_sub_panel_after.json.success | default(false)) or
+            _sub_panel_after.json.obj != (_sub_panel_before.json.obj | combine(_sub_want))
+          no_log: true
+      rescue:
+        - name: Restore the previous settings if a successful save failed verification
+          ansible.builtin.uri:
+            url: "{{ _sub_panel_api }}/update"
+            body: "{{ _sub_panel_before.json.obj }}"
+          register: _sub_panel_undo
+          failed_when: not (_sub_panel_undo.json.success | default(false))
+          when: _sub_panel_saved.json.success | default(false)
+          no_log: true
+
+        - name: Stop the subscription rollout before restarting the panel
+          ansible.builtin.fail:
+            msg: "The 3x-ui settings update did not pass verification. Check the panel settings before retrying."
+
+    - name: Restart the panel to load the saved subscription settings
+      ansible.builtin.systemd_service:
+        name: x-ui
+        state: restarted
+      when: not ansible_check_mode
+
+    - name: Verify the saved settings after restarting the panel
+      ansible.builtin.include_tasks: panel_settings.yml
+      when: not ansible_check_mode
