@@ -1,12 +1,11 @@
 # multihopvpn
 
-**A self-hosted, two-hop VPN service with split routing, Telegram onboarding, and Ansible
-deployment.**
+**A self-hosted VPN with two hops, split routing, and a bot that sets up new users.**
 
-The service predates this repository and is in regular production use, including by customers
-who have paid for access for about a year. I operate the service, support users, and test
-changes in a Hyper-V lab before deploying them. This repository is the setup and operations
-guide for that service.
+I started by setting up the servers by hand. People were already using the VPN before I
+started this repo, and some have been paying for access for about a year. I moved the setup
+into Ansible so I could rebuild a server without having to remember every change I made by
+hand. I test changes in a Hyper-V lab before I roll them out to the people using it.
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![lint](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml/badge.svg)](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml)
@@ -15,15 +14,14 @@ guide for that service.
 ![Debian 13](https://img.shields.io/badge/Debian-13-a81d33?logo=debian&logoColor=white)
 ![Xray / 3x-ui](https://img.shields.io/badge/Xray-3x--ui-2b6cb0)
 
-Users connect to the **entry server** using WireGuard or VLESS. The entry sends selected
-traffic through a **relay exit** and sends other traffic directly. AdGuard Home handles DNS
-filtering. SSH, panels, and metrics are managed through a separate access network.
+Users connect to one **entry server** with WireGuard or VLESS. The entry decides which sites
+go through the **relay exit**. Everything else goes out directly. AdGuard Home filters DNS,
+and I use a separate management network for SSH, panels, and metrics.
 
-Production runs on three small VPS instances. The active relay uses one entry and one exit,
-and the former exit still serves its own users. You can [deploy a fresh entry and exit](#set-it-up-yourself)
-with the same Ansible code. The entry's routing and reachability checks are
-[configurable by region](#another-country). The [Remnawave lab](docs/adr/0014-fleet.md) exercises
-a separate multi-entry deployment.
+I run three small VPS instances today. One is the entry, one is its current exit, and the
+previous exit is still serving its own users. You can [build your own entry and exit](#set-it-up-yourself)
+from the same Ansible code and [choose which sites use the relay](#another-country).
+I test multi-entry setups separately in the [Remnawave lab](docs/adr/0014-fleet.md).
 
 ## Contents
 
@@ -44,21 +42,23 @@ a separate multi-entry deployment.
 - **Split routing that keeps up by itself.** A hand-made list plus a public block list for the
   entry's country (Russia's by default), refreshed nightly, decide what takes the relay
   ([ADR 0008](docs/adr/0008-relay-by-block-list.md)).
-- **VLESS + REALITY relay.** The exit serves its own TLS site for the relay configuration
+- **The relay uses the exit's own website.** VLESS + REALITY uses that site as its TLS target
   ([ADR 0006](docs/adr/0006-reality-camouflage.md)).
 - **Panels from code.** Inbounds, routing, relay and WARP are generated from Ansible; keys are made
   on the server and kept; 3x-ui upgrades go through the lab first ([ADR 0011](docs/adr/0011-panels-from-code.md)).
 - **Pull request → plan → approval → deploy.** A self-hosted runner shows what would change on
   the production hosts. Approved deploys run health checks between hosts
   ([ADR 0012](docs/adr/0012-ci-runner.md)).
-- **Build from a clean image.** The lab workflow provisions two VMs, runs a second pass as
-  the operations user, and tests a real client through both hops ([runbook 15](docs/runbooks/15-build-from-code.md)).
-- **Certificates from code.** Let's Encrypt for a domain or a bare IP address; renewals restart
-  services at night, not mid-evening ([runbook 17](docs/runbooks/17-certificates.md)).
-- **Telegram onboarding.** The bot issues WireGuard configs and QR codes, direct VLESS profiles,
-  and subscription QR codes on the production entry. [Onboarding runbook](docs/runbooks/13-users-from-telegram.md).
-- **Reachability monitoring.** Agents test sites directly from the entry's country, through the users'
-  own routing and from abroad; an alert fires when users can't open a site that the exit can
+- **Rebuild from zero.** I can start with two empty VMs, run Ansible, then check that a real
+  client gets through both hops ([runbook 15](docs/runbooks/15-build-from-code.md)).
+- **Certificates from code.** Let's Encrypt issues certificates for a domain or an IP address.
+  Service restarts after renewal are scheduled for overnight hours
+  ([runbook 17](docs/runbooks/17-certificates.md)).
+- **New users from Telegram.** The bot gives users WireGuard configs and QR codes, direct VLESS
+  profiles, and a subscription QR on the production entry
+  ([onboarding runbook](docs/runbooks/13-users-from-telegram.md)).
+- **Can users actually open the site?** I check from the entry, through the same route users
+  take, and from the exit. I get an alert if the exit can reach a site and users can't
   ([ADR 0007](docs/adr/0007-reachability-checker.md)).
 
 ## Engineering practices
@@ -83,8 +83,9 @@ a separate multi-entry deployment.
   relay to the global internet, everything else directly to the domestic internet. It is an
   allow-list: nothing crosses the border unless listed, the opposite of the usual "everything
   abroad except domestic sites", so far less traffic takes the relay.
-- **Stable client profiles.** Devices connect to the entry. During the verified exit replacement,
-  users kept their existing profiles while the entry switched to the new relay
+- **Users keep their profiles when I replace the exit.** This was the reason for putting two
+  servers in the path in the first place. When the previous exit stopped accepting connections,
+  I changed the route on the entry. Users kept their existing setup
   ([postmortem](docs/postmortems/2026-12-04-relay-exit-unreachable.md)).
 - **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
   (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS
@@ -108,22 +109,21 @@ flowchart LR
 
 - **Lint** runs on every push. **Plan** runs `ansible-playbook --check` against the production hosts from a
   self-hosted runner in its own WSL distro, which is off unless switched on ([runbook 16](docs/runbooks/16-ci-runner.md)).
-- **Deploy** waits for approval, updates the exits before the entry, and stops at the first
-  failed health check. Firewall, SSH hardening and management tunnel changes are applied
-  separately from an active admin session.
-- **Only summaries reach GitHub** (task names and counts). Full logs stay on the runner, because
-  the repository and its Actions logs are public.
+- **Deploy** waits for me to approve it, updates the exits first, and checks each host before
+  moving on. I do firewall, SSH and management tunnel changes from an open admin session,
+  where I can check that I still have access.
+- GitHub shows task names and counts. I keep the full Ansible logs on the runner.
 
 ## Recovery and monitoring
 
-- **Recover.** Nightly backups of panel databases and configs are pulled home and packed into an
-  encrypted, versioned off-host recovery kit. The recovery runbook covers rebuilding a server
-  from the kit and repeating the restore drill
+- **Recover.** I pull the nightly database and configuration backups off the servers and keep
+  them in an encrypted recovery kit. The runbook documents how to rebuild from that kit and
+  check the result with a real client
   ([runbook 08](docs/runbooks/08-recovery-kit.md), [runbook 09](docs/runbooks/09-recover-from-zero.md)).
-- **Observe.** Prometheus and Alertmanager probe the production hosts
-  and alert by Telegram (services, certificates, stale backups, blocked sites). The entry server
-  watches the watcher and pushes to ntfy if monitoring disappears. Grafana at home shows the
-  history ([ADR 0005](docs/adr/0005-monitoring-placement.md), [runbook 07](docs/runbooks/07-monitoring.md)).
+- **Observe.** Prometheus checks the production hosts, and Alertmanager sends me Telegram alerts
+  for things like stale backups, expiring certificates, and failed probes. A separate watcher
+  uses ntfy if monitoring itself goes down. Grafana shows the history
+  ([ADR 0005](docs/adr/0005-monitoring-placement.md), [runbook 07](docs/runbooks/07-monitoring.md)).
 
 ## Production and lab evidence
 
