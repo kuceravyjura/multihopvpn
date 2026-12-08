@@ -8,6 +8,13 @@ Started 2026-12-03. Starting point: two servers built and deployed from code wit
 backups and a recovery kit; users and operators managed from Telegram (ADR 0010); a Remnawave
 fleet proven in the lab (ADR 0014 steps 1–5).
 
+## Portfolio release
+
+The production subscription pilot and [fresh staging client test](tests/2026-12-08-portfolio-rebuild.md)
+passed. Review the public documentation before tagging the portfolio release. After
+release, production work focuses on security updates, incident response, and periodic
+recovery drills. Remnawave fleet experiments continue separately in the lab.
+
 ## 1. Prove the base again
 
 Several changes reached production after the last from-zero build (2026-12-01): fleet access with
@@ -17,7 +24,7 @@ SSH certificates, the acme.sh pin, bot operators, MTU 1280 for WireGuard users.
 |---|---|---|
 | 1.1 | From-zero lab build, `home` and `fresh` | done 2026-12-04: `home` 7 min 27 s ([run 47409899334](https://github.com/kuceravyjura/multihopvpn/actions/runs/47409899334)), `fresh` 8 min 31 s ([run 47411635639](https://github.com/kuceravyjura/multihopvpn/actions/runs/47411635639)); both: second run only SSH hardening, real client through both hops; `home` also checked by hand: the reverse tunnel (roadmap 4.7) answers from a fresh build |
 | 1.2 | `fleet-build.sh` from zero again | open |
-| 1.3 | Restore drill from the recovery kit | planned, late December |
+| 1.3 | Restore drill from the recovery kit | completed 2026-11-22 on clean staging; repeat as maintenance ([test log](tests/2026-11-22-first-ansible-runs.md#phase-7-first-monthly-restore-drill-runbook-09)) |
 
 ## 2. Users: more ways to connect
 
@@ -44,8 +51,8 @@ devices until re-imported. WireGuard stays the default for users who find VLESS 
 
 | | Item | Status |
 |---|---|---|
-| 4.1 | Required checks (`lint`, `secrets`) on `main`'s ruleset | open |
-| 4.2 | Bot role tests in the lint workflow; cache Ansible collections | open |
+| 4.1 | Required checks (`lint`, `secrets`) on `main`'s ruleset | enforced |
+| 4.2 | Bot role tests in the lint workflow; cache Ansible collections | implemented |
 | 4.3 | Server 2's certificates from certbot to the `certs` role | open |
 | 4.4 | Clean-ups after the 2026-11-22 incident (old databases, copies, acme.sh entries) | after 2026-12-06 |
 | 4.5 | Three stale relay clients on an old camouflage name | on hold |

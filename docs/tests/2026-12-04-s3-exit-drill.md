@@ -1,14 +1,12 @@
-# Test log: restore drill, a new exit server from code (Server 3)
+# Test log: Rebuilding the production relay exit from code
 
-**Date:** 2026-12-04 · **Target:** `s3-nl` (VPS in the Netherlands, Debian 13.0, kernel
-6.12.41+deb13-cloud, 1 vCPU / 967 MB / 20 GB, fresh, only root with the owner's key) · **Roles:** the
-whole `site.yml` for an exit (group `xray_exit`) · **Controller:** WSL Ubuntu 24.04 (`vm-ctl`)
+**Date:** 2026-12-04. **Target:** a clean Debian 13 cloud image, 1 vCPU, 967 MB RAM, and 20 GB
+storage. The build used `site.yml` for the `xray_exit` group from an Ubuntu WSL controller.
 
-**Why now:** Server 2's address has been filtered from Russia since 2026-12-03 (new TCP from Server 1:
-~50%, then 0%). Server 3 is to be the new **hidden exit**: only Server 1's relay connects to it, no
-user profiles, no probes from Moscow, no wg-mgmt peer with Server 1. Building it is also the restore
-drill: a production exit from the code and the vault alone, **without** a database migration (users
-stay where they are; the panel gets only the relay's structure).
+The previous exit stopped accepting new connections from the entry. The replacement needed the
+relay configuration from code and Vault. Existing users stayed on their original entry profiles.
+No user database was restored. The [incident postmortem](../postmortems/2026-12-04-relay-exit-unreachable.md)
+covers the outage and cutover.
 
 ## Runs
 
@@ -19,7 +17,7 @@ stay where they are; the panel gets only the relay's structure).
 | 2 | same, after the fix | `ok=151 changed=43 failed=0`, **992 s** |
 | 3 | same again | **`changed=0`**: idempotent |
 | — | `wg_mgmt` on `vm-ctl` (defect 3), then the PC's WireGuard app gets the peer by hand | tunnel up, 38–43 ms |
-| 4 | plain run over wg-mgmt as `ops` (stage B) | `changed=9`, all expected: SSH closed publicly, root login off, rollback timer armed and cancelled |
+| 4 | Run over the management tunnel as `ops` | `changed=9`. Public SSH and root login were disabled. The rollback timer remained armed and later rolled back the firewall rules. |
 
 First-run flags: `-e ansible_host=<public> -e ansible_user=root -e ssh_permit_root_login=prohibit-password
 -e firewall_ssh_public=true` (written at the top of `host_vars/s3-nl.yml`).

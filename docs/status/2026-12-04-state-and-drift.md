@@ -4,7 +4,9 @@ Snapshot taken 2026-12-04 ~15:00–15:40 MSK. **Read-only**: nothing was changed
 to write this. Sources: a shell snapshot of each server (`wg show`, `ss`, `nft`, the generated
 Xray config, Prometheus targets and alerts) and a full `site.yml --check` against every host.
 
-Status: **draft, not committed.** Real addresses, domains and client names are left out on purpose.
+This is a point-in-time record. Section 0 lists follow-up changes documented after the
+snapshot. The [incident postmortem](../postmortems/2026-12-04-relay-exit-unreachable.md)
+summarizes impact and recovery.
 
 ## 0. Done after this snapshot (same day, owner's decisions)
 
