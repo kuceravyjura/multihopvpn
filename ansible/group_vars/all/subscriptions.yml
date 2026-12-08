@@ -12,6 +12,7 @@
 # not. The token is the person's 3x-ui subId (set by the bot since phase A); nothing else is secret.
 
 sub_enabled: false                 # per entry server (host_vars)
+sub_manage_panel: false            # opt in per host to saving settings and restarting x-ui when needed
 
 # Private address intercepted by Xray for subscription requests through the tunnel.
 sub_address: 10.211.7.10

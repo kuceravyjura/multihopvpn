@@ -58,9 +58,16 @@ VLESS client -> Xray subscription route -> nginx on 127.0.0.1:2097
 
 ### Production ownership
 
-Operators configure 3x-ui subscription settings in the panel. Ansible reads the saved settings
-and validates the live binding before applying the nginx front or the subscription route. A
-settings mismatch stops the subscription rollout.
+Operators control whether Ansible may apply subscription settings. With `sub_manage_panel: true`
+on an existing entry, Ansible uses the on-host build credential and the loopback 3x-ui settings
+API. The API accepts a full settings document. Ansible reads the current document, changes the
+subscription keys, and verifies the result before restarting 3x-ui. User and inbound records
+remain owned by the panel.
+
+With the default `sub_manage_panel: false`, the operator sets these values in the panel.
+Ansible verifies the saved settings and live binding before applying nginx or the Xray route.
+Check mode previews a managed settings change without sending a save request or restarting
+the service.
 
 | Panel setting | Required value |
 |---|---|
@@ -73,7 +80,8 @@ settings mismatch stops the subscription rollout.
 Enable the infrastructure per entry server with `sub_enabled`. The disposable lab test fixture
 seeds panel settings only on lab hosts configured for a test user and outside the production
 VPS group. Panel changes that restart 3x-ui can interrupt existing WireGuard and VLESS
-connections and need a separate maintenance plan.
+connections. Before the restart, verify the off-host backup and compare enabled local inbounds
+in the panel with the generated Xray configuration.
 
 ## Consequences
 
