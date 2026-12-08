@@ -1,10 +1,6 @@
 # multihopvpn
 
-**A self-hosted VPN with two hops, split routing, and a bot that sets up new users.**
-
-I set up the first servers by hand. People were already using the VPN before this repository
-existed, and some have paid for access for about a year. The setup now lives in Ansible, with
-a Hyper-V lab for testing changes before they reach production.
+**A two-hop VPN you can deploy with Ansible. Telegram handles new profiles and subscription QR codes.**
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![lint](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml/badge.svg)](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml)
@@ -13,15 +9,14 @@ a Hyper-V lab for testing changes before they reach production.
 ![Debian 13](https://img.shields.io/badge/Debian-13-a81d33?logo=debian&logoColor=white)
 ![Xray / 3x-ui](https://img.shields.io/badge/Xray-3x--ui-2b6cb0)
 
-Users connect to one **entry server** with WireGuard or VLESS. The entry decides which sites
-go through the **relay exit**. Everything else goes out directly. AdGuard Home filters DNS.
-SSH, panels, and metrics use a separate management network.
+I wanted to be able to replace the exit server without asking everyone to set up their devices
+again. Users connect to the entry with WireGuard or VLESS. The entry sends selected traffic
+through the exit and routes the rest directly.
 
-Production runs on three small VPS instances. The entry uses the current exit as its relay,
-and the previous exit still serves its own users. The same Ansible code can
-[build a fresh entry and exit](#set-it-up-yourself) with
-[routing rules for another region](#another-country). Multi-entry setups are tested separately
-in the [Remnawave lab](docs/adr/0014-fleet.md).
+People were using the VPN before this repo existed, and some have been paying for access for
+about a year. Changes are tested in Hyper-V before they go to production.
+
+[Set it up yourself](#set-it-up-yourself) · [Production and lab evidence](#production-and-lab-evidence)
 
 ## Contents
 
@@ -79,13 +74,16 @@ in the [Remnawave lab](docs/adr/0014-fleet.md).
 
 <p align="center"><img src="docs/img/routing.svg" alt="Users connect to the entry server in their own country. Domestic traffic leaves directly; services blocked there go over a relay to the exit server abroad. DNS goes through the relay to AdGuard Home on the exit server, with a 1.1.1.1 fallback if the exit server is down." width="100%"></p>
 
+Production runs on three small VPS instances. The active path uses the entry and its current
+exit. The previous exit still serves its own users. The [Remnawave lab](docs/adr/0014-fleet.md)
+is used for multi-entry testing.
+
 - **One address for users.** The entry server decides per connection: blocked services over the
   relay to the global internet, everything else directly to the domestic internet. It is an
   allow-list: nothing crosses the border unless listed, the opposite of the usual "everything
   abroad except domestic sites", so far less traffic takes the relay.
-- **Users keep their profiles when the exit changes.** I wanted to be able to replace a server
-  without asking everyone to set up their devices again. When the previous exit stopped
-  accepting connections, the entry switched to a new relay and users kept their existing profiles
+- **Users keep their profiles when the exit changes.** When the previous exit stopped accepting
+  connections, the entry switched to a new relay and users kept their existing profiles
   ([postmortem](docs/postmortems/2026-12-04-relay-exit-unreachable.md)).
 - **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
   (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS
