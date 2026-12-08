@@ -2,10 +2,9 @@
 
 **A self-hosted VPN with two hops, split routing, and a bot that sets up new users.**
 
-I started by setting up the servers by hand. People were already using the VPN before I
-started this repo, and some have been paying for access for about a year. I moved the setup
-into Ansible so I could rebuild a server without having to remember every change I made by
-hand. I test changes in a Hyper-V lab before I roll them out to the people using it.
+I set up the first servers by hand. People were already using the VPN before this repository
+existed, and some have paid for access for about a year. The setup now lives in Ansible, with
+a Hyper-V lab for testing changes before they reach production.
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![lint](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml/badge.svg)](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml)
@@ -15,13 +14,14 @@ hand. I test changes in a Hyper-V lab before I roll them out to the people using
 ![Xray / 3x-ui](https://img.shields.io/badge/Xray-3x--ui-2b6cb0)
 
 Users connect to one **entry server** with WireGuard or VLESS. The entry decides which sites
-go through the **relay exit**. Everything else goes out directly. AdGuard Home filters DNS,
-and I use a separate management network for SSH, panels, and metrics.
+go through the **relay exit**. Everything else goes out directly. AdGuard Home filters DNS.
+SSH, panels, and metrics use a separate management network.
 
-I run three small VPS instances today. One is the entry, one is its current exit, and the
-previous exit is still serving its own users. You can [build your own entry and exit](#set-it-up-yourself)
-from the same Ansible code and [choose which sites use the relay](#another-country).
-I test multi-entry setups separately in the [Remnawave lab](docs/adr/0014-fleet.md).
+Production runs on three small VPS instances. The entry uses the current exit as its relay,
+and the previous exit still serves its own users. The same Ansible code can
+[build a fresh entry and exit](#set-it-up-yourself) with
+[routing rules for another region](#another-country). Multi-entry setups are tested separately
+in the [Remnawave lab](docs/adr/0014-fleet.md).
 
 ## Contents
 
@@ -49,16 +49,16 @@ I test multi-entry setups separately in the [Remnawave lab](docs/adr/0014-fleet.
 - **Pull request → plan → approval → deploy.** A self-hosted runner shows what would change on
   the production hosts. Approved deploys run health checks between hosts
   ([ADR 0012](docs/adr/0012-ci-runner.md)).
-- **Rebuild from zero.** I can start with two empty VMs, run Ansible, then check that a real
-  client gets through both hops ([runbook 15](docs/runbooks/15-build-from-code.md)).
+- **Rebuild from zero.** The lab build starts with two empty VMs and finishes with a real
+  client passing traffic through both hops ([runbook 15](docs/runbooks/15-build-from-code.md)).
 - **Certificates from code.** Let's Encrypt issues certificates for a domain or an IP address.
   Service restarts after renewal are scheduled for overnight hours
   ([runbook 17](docs/runbooks/17-certificates.md)).
 - **New users from Telegram.** The bot gives users WireGuard configs and QR codes, direct VLESS
   profiles, and a subscription QR on the production entry
   ([onboarding runbook](docs/runbooks/13-users-from-telegram.md)).
-- **Can users actually open the site?** I check from the entry, through the same route users
-  take, and from the exit. I get an alert if the exit can reach a site and users can't
+- **Can users actually open the site?** Probes check from the entry, through the same route
+  users take, and from the exit. An alert fires if the exit can reach a site and users can't
   ([ADR 0007](docs/adr/0007-reachability-checker.md)).
 
 ## Engineering practices
@@ -83,9 +83,9 @@ I test multi-entry setups separately in the [Remnawave lab](docs/adr/0014-fleet.
   relay to the global internet, everything else directly to the domestic internet. It is an
   allow-list: nothing crosses the border unless listed, the opposite of the usual "everything
   abroad except domestic sites", so far less traffic takes the relay.
-- **Users keep their profiles when I replace the exit.** This was the reason for putting two
-  servers in the path in the first place. When the previous exit stopped accepting connections,
-  I changed the route on the entry. Users kept their existing setup
+- **Users keep their profiles when the exit changes.** I wanted to be able to replace a server
+  without asking everyone to set up their devices again. When the previous exit stopped
+  accepting connections, the entry switched to a new relay and users kept their existing profiles
   ([postmortem](docs/postmortems/2026-12-04-relay-exit-unreachable.md)).
 - **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
   (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS
@@ -109,18 +109,18 @@ flowchart LR
 
 - **Lint** runs on every push. **Plan** runs `ansible-playbook --check` against the production hosts from a
   self-hosted runner in its own WSL distro, which is off unless switched on ([runbook 16](docs/runbooks/16-ci-runner.md)).
-- **Deploy** waits for me to approve it, updates the exits first, and checks each host before
-  moving on. I do firewall, SSH and management tunnel changes from an open admin session,
-  where I can check that I still have access.
-- GitHub shows task names and counts. I keep the full Ansible logs on the runner.
+- **Deploy** waits for approval, updates the exits first, and stops at the first failed health
+  check. Apply firewall, SSH, and management tunnel changes from an open admin session so
+  access can be checked before closing it.
+- GitHub shows task names and counts. Full Ansible logs stay on the runner.
 
 ## Recovery and monitoring
 
-- **Recover.** I pull the nightly database and configuration backups off the servers and keep
-  them in an encrypted recovery kit. The runbook documents how to rebuild from that kit and
-  check the result with a real client
+- **Recover.** Nightly database and configuration backups go into an encrypted off-host
+  recovery kit. The runbook covers rebuilding from that kit and checking the result with a
+  real client
   ([runbook 08](docs/runbooks/08-recovery-kit.md), [runbook 09](docs/runbooks/09-recover-from-zero.md)).
-- **Observe.** Prometheus checks the production hosts, and Alertmanager sends me Telegram alerts
+- **Observe.** Prometheus checks the production hosts, and Alertmanager sends Telegram alerts
   for things like stale backups, expiring certificates, and failed probes. A separate watcher
   uses ntfy if monitoring itself goes down. Grafana shows the history
   ([ADR 0005](docs/adr/0005-monitoring-placement.md), [runbook 07](docs/runbooks/07-monitoring.md)).
