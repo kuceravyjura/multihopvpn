@@ -36,7 +36,11 @@ clipboard, or scan the QR). Tell them: TCP first, XHTTP when TCP does not connec
   (`xui_inbounds`). A new one there shows up in the bot by itself.
 - Server 2's TCP inbound leaves through WARP: if VLESS users there "connect but nothing opens",
   check WARP first (panel → Outbounds → **Real delay** → Test all; the TCP test proves nothing).
-- No subscription link yet: links are resent with 🔗 VLESS if a server changes (phase B).
+- On Server 1 the bot sends a subscription QR after the direct links. Connect with a direct VLESS
+  profile first, then add the subscription in the same app and refresh through the tunnel.
+  Happ on Android passed the production pilot.
+- Keep a direct profile available for recovery. To invalidate a leaked subscription URL, use
+  **New subscription link** on the bot's subscription message and import the replacement URL.
 
 ## Operators (someone else creates users)
 
