@@ -1,30 +1,25 @@
-# Postmortem: 3x-ui node-sync storm wipes inbounds on both servers
+# Postmortem: Bidirectional panel sync removed VPN inbounds
 
-**Date:** 2026-11-22, ~17:45–18:05 MSK
-**Impact:**
-- Server 2 vless 8443 users: no service for about 15 minutes.
-- Server 1 (Moscow) WireGuard and vless users: no service for about 1–2 minutes.
-- wg-easy users: unaffected.
-- Lost: Server 1's panel traffic counters since 15:44.
+**Date:** 2026-11-22, approximately 17:45–18:05 MSK.
 
-**Severity:** high. Users were cut off on both servers, and the second outage was caused during recovery.
+- Server 2's VLESS inbound was unavailable for about 15 minutes.
+- Server 1's WireGuard and VLESS users lost service for about 1–2 minutes.
+- The separate wg-easy service stayed available.
+- Server 1's panel traffic counters since 15:44 were lost.
+
+**Severity:** high. The initial outage affected Server 2. A restart during recovery interrupted
+Server 1 as well.
 
 ## Summary
 
-The two 3x-ui panels were linked as nodes **in both directions**: Server 2's panel managed Server 1 as
-`ru-1`, and Server 1's panel managed Server 2 as `lith1`. Both links used inbound sync "all".
+Both 3x-ui panels managed each other and synchronized all inbounds. Importing an inbound for a
+wg-easy migration also created a copy on the other panel. Deleting the copy triggered repeated
+reconciliation in both directions. Server 2 lost its VLESS inbound and Server 1's saved panel
+state was rewritten.
 
-During the wg-easy migration (phase 5), importing one inbound on Server 2's panel also created a node
-copy, and the link synced that copy to Server 1. Deleting the copy started a reconcile storm in both
-directions. Inbounds were deleted, re-adopted under new ids and re-labelled. Server 2 lost its own
-8443 inbound, and Server 1's panel database was rewritten.
-
-Server 1's running Xray still held the old, correct inbounds. While stopping the sync, a
-`systemctl restart x-ui` on Server 1 rebuilt Xray from the rewritten database, and 13 of its 15 user
-inbounds disappeared.
-
-Both panel databases were restored from backups taken before the storm, and both node links were
-switched off.
+Server 1's running Xray process kept its working inbounds until 3x-ui restarted. The restart
+regenerated the Xray configuration from the affected database and removed 13 of 15 user
+inbounds. Restoring both panel databases and disabling node sync recovered service.
 
 ## Timeline (MSK)
 
