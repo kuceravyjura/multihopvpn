@@ -1,11 +1,11 @@
-# Test log: Rebuilding the production relay exit from code
+# Test log: a new exit server from code (Server 3)
 
 **Date:** 2026-12-04. **Target:** a clean Debian 13 cloud image, 1 vCPU, 967 MB RAM, and 20 GB
 storage. The build used `site.yml` for the `xray_exit` group from an Ubuntu WSL controller.
 
-The previous exit stopped accepting new connections from the entry. The replacement needed the
-relay configuration from code and Vault. Existing users stayed on their original entry profiles.
-No user database was restored. The [incident postmortem](../postmortems/2026-12-04-relay-exit-unreachable.md)
+**Why now:** New TCP connections from Server 1 to Server 2 stopped working. Server 3 was
+built as a relay exit from code and Vault alone. Users stayed where they were, and no user
+database was restored. The [incident postmortem](../postmortems/2026-12-04-relay-exit-unreachable.md)
 covers the outage and cutover.
 
 ## Runs

@@ -1,6 +1,11 @@
 # multihopvpn
 
-**A two-hop VPN you can deploy with Ansible. Telegram handles new profiles and subscription QR codes.**
+**A two-hop VPN, run as code: small VPS instances, Ansible, CI with approvals, and a lab
+that rebuilds the service from zero.**
+
+Built and run by one person. The VPN was already in use before this repo, and some users
+have been paying for access for about a year. Changes go through pull requests, with
+runbooks for operating the service and test logs showing what worked.
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![lint](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml/badge.svg)](https://github.com/kuceravyjura/multihopvpn/actions/workflows/lint.yml)
@@ -9,12 +14,12 @@
 ![Debian 13](https://img.shields.io/badge/Debian-13-a81d33?logo=debian&logoColor=white)
 ![Xray / 3x-ui](https://img.shields.io/badge/Xray-3x--ui-2b6cb0)
 
-I wanted to be able to replace the exit server without asking everyone to set up their devices
-again. Users connect to the entry with WireGuard or VLESS. The entry sends selected traffic
-through the exit and routes the rest directly.
+Users press "on" in their VPN app and connect to one address. The **entry server** decides
+what takes the relay to the **exit server**. Everything else goes out directly. AdGuard
+Home filters DNS, and the Telegram bot gives users their profiles and QR codes.
 
-People were using the VPN before this repo existed, and some have been paying for access for
-about a year. Changes are tested in Hyper-V before they go to production.
+The same Ansible code builds a fresh pair of servers. Use it to run your own setup or
+rebuild the lab and test changes before they reach production.
 
 [Set it up yourself](#set-it-up-yourself) · [Production and lab evidence](#production-and-lab-evidence)
 
@@ -82,8 +87,9 @@ is used for multi-entry testing.
   relay to the global internet, everything else directly to the domestic internet. It is an
   allow-list: nothing crosses the border unless listed, the opposite of the usual "everything
   abroad except domestic sites", so far less traffic takes the relay.
-- **Users keep their profiles when the exit changes.** When the previous exit stopped accepting
-  connections, the entry switched to a new relay and users kept their existing profiles
+- **A fixed front door.** I wanted to be able to replace the exit without asking everyone to
+  set up their devices again. When the previous exit stopped accepting connections, the entry
+  switched to a new relay and users kept their existing profiles
   ([postmortem](docs/postmortems/2026-12-04-relay-exit-unreachable.md)).
 - **DNS** from users is caught on port 53 and sent through the relay to AdGuard Home
   (DNS-over-HTTPS), which blocks ads and trackers and asks Quad9 / Control D over encrypted DNS

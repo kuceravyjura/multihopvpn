@@ -1,11 +1,10 @@
-# Staging rebuild and client test
+# Test log: fresh staging rebuild and client test
 
 **Date:** 2026-12-08. **Source:** `f39ab63`. **Result:** passed.
 
-Two disposable Hyper-V VMs booted from clean Debian 13 cloud images. The setup generator
-created a fresh inventory and credentials. The build used the documented self-signed
-certificate option for private lab addresses. Provisioning and setup reporting took
-**9 min 26 s** after SSH became available.
+**What was built:** two new Hyper-V VMs from the Debian 13 cloud image. The setup generator
+made a fresh inventory and test credentials. The build used self-signed certificates
+for the lab addresses. From SSH being ready to the setup report took **9 min 26 s**.
 
 | Check | Result |
 |---|---|
