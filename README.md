@@ -41,7 +41,7 @@ a separate multi-entry deployment.
 
 ## Highlights
 
-- **Split routing.** A local list plus a public block list for the
+- **Split routing that keeps up by itself.** A hand-made list plus a public block list for the
   entry's country (Russia's by default), refreshed nightly, decide what takes the relay
   ([ADR 0008](docs/adr/0008-relay-by-block-list.md)).
 - **VLESS + REALITY relay.** The exit serves its own TLS site for the relay configuration
