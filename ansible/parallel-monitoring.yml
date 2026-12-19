@@ -1,0 +1,51 @@
+---
+# Temporary second collector. No changes to site.yml or the active monitor.
+- name: Validate the parallel monitor on Server 3
+  hosts: s3-nl
+  gather_facts: false
+  become: true
+  vars:
+    prometheus_listen: "127.0.0.1:9090"
+    alertmanager_listen: "127.0.0.1:9093"
+    # Server 2 remains the sole sender while both instances evaluate alerts.
+    alertmanager_telegram_bot_token: ""
+    alertmanager_telegram_chat_id: 0
+    alertmanager_watchdog_url: ""
+    monitoring_env: parallel
+    monitoring_exit_host: s3-nl
+    monitoring_node_targets: [s1-msk, s2-lt, s3-nl]
+    monitoring_xui_targets: [s1-msk, s2-lt, s3-nl]
+    monitoring_reach_targets: [s1-msk, s3-nl]
+    monitoring_probes:
+      - name: s1-relay-traffic
+        prober: s1-msk
+        module: relay_traffic
+        target: https://www.cloudflare.com/cdn-cgi/trace
+  pre_tasks:
+    - name: Check the rendered collector and notification routes on the controller
+      tags: [always]
+      vars:
+        _prom: "{{ lookup('template', 'roles/monitoring/templates/prometheus.yml.j2') | from_yaml }}"
+        _am: "{{ lookup('template', 'roles/monitoring/templates/alertmanager.yml.j2') | from_yaml }}"
+        _jobs: "{{ _prom.scrape_configs | items2dict(key_name='job_name', value_name='static_configs') }}"
+        _exit: "{{ hostvars['s3-nl'].wg_mgmt_ip }}"
+      ansible.builtin.assert:
+        that:
+          - monitoring_exit_host == inventory_hostname
+          - prometheus_listen == '127.0.0.1:9090'
+          - alertmanager_listen == '127.0.0.1:9093'
+          - _am.receivers == [{'name':'null'}]
+          - _am.route.receiver == 'null'
+          - _jobs.node | length == 3 and _jobs.xui | length == 3
+          - _jobs.node[0].targets == [_exit ~ ':19100']
+          - _jobs.xui[0].targets == [_exit ~ ':19117']
+          - _jobs.reach | map(attribute='targets') | list == [[_exit ~ ':19116'], [_exit ~ ':9116']]
+          - (_prom.scrape_configs | last).job_name == 'probe_s1-relay-traffic'
+          - (_prom.scrape_configs | last).relabel_configs[-1].replacement == _exit ~ ':19115'
+        quiet: true
+      no_log: true
+  roles:
+    - role: reach
+      when: parallel_monitor_apply | default(false) | bool
+    - role: monitoring
+      when: parallel_monitor_apply | default(false) | bool
