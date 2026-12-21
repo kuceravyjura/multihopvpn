@@ -3,7 +3,7 @@
 groups:
   - name: homelab
     rules:
-      # Always firing. The watcher (Server 3 since 2026-12-04) checks it is there every minute; if Prometheus stops
+      # Always firing. The watcher checks it is there every minute; if Prometheus stops
       # evaluating rules (or is gone), the watcher pushes to ntfy (dead man's switch, role: watcher).
       - alert: Watchdog
         expr: vector(1)
@@ -90,7 +90,7 @@ groups:
         annotations:
           summary: "Newest backup on {{ $labels.host }} is only {{ $value | humanize1024 }}B (files missing?)"
 
-      # The home PC reports each Google Drive upload of the recovery kit to Server 2 (job "node", host s2-lt).
+      # The home PC reports each Google Drive upload of the recovery kit to the monitoring host.
       - alert: RecoveryKitStale
         expr: time() - homelab_kit_last_upload_timestamp_seconds > 3 * 86400
         for: 30m
@@ -112,7 +112,7 @@ groups:
   # Server 1 directly and through its own routing ("user" path), Server 2 directly.
   - name: reach
     rules:
-      # The one that needs action: users can't open a site that Lithuania can, i.e. it is blocked in
+      # The one that needs action: users can't open a site that the reference server can, i.e. it is blocked in
       # Russia and not on the relay list (or the relay is broken).
       - alert: SiteBlockedForUsers
         expr: |
@@ -122,7 +122,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "Server 1's users can't open {{ $labels.site }}, Lithuania can: add it to the relay list (/check {{ $labels.site }})"
+          summary: "Server 1's users can't open {{ $labels.site }}, the exit can. Check routing (/check {{ $labels.site }})"
 
       # Changes compared with a day ago, for information: what to add to or drop from the relay list.
       # Not counted as a Russian block: a site that answers 403/451 (it refuses Russian addresses

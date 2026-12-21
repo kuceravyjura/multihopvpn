@@ -22,6 +22,12 @@
         module: relay_traffic
         target: https://www.cloudflare.com/cdn-cgi/trace
   pre_tasks:
+    - name: Prevent the rehearsal from replacing live alert delivery
+      ansible.builtin.assert:
+        that: not (reach_bot_enabled | default(false) | bool)
+        fail_msg: Rehearsal only. The active host uses site.yml.
+      tags: [always]
+
     - name: Check the rendered collector and notification routes on the controller
       tags: [always]
       vars:

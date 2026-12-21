@@ -6,5 +6,5 @@ kit_rclone_remote: gdrive               # created once with `rclone config` (run
 kit_drive_folder: homelab-recovery-kit
 kit_keep: "--keep-daily 14 --keep-weekly 8 --keep-monthly 12"
 kit_repo_dir: "{{ playbook_dir | dirname }}"    # this repository, as seen from WSL
-# Where the PC reports a successful upload, so Server 2 alerts if uploads stop (RecoveryKitStale).
-kit_report_host: vps2
+# Where the PC reports a successful upload, so Server 3 alerts if uploads stop (RecoveryKitStale).
+kit_report_host: ops@10.99.0.13

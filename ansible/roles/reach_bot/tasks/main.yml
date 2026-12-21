@@ -28,12 +28,13 @@
   loop: [xui_users.py, bot_users.py, bot_access.py]
   notify: Restart homelab-reach-bot
 
-# The panels' port and secret path live in their databases, not in the vault: read them here,
+# The panel port and secret path live in their databases, not in the vault: read them here,
 # as access.yml does. Only panels with a token in the vault are used.
 - name: Read each panel's port and path
   ansible.builtin.command:
     argv: [sqlite3, -separator, "=", /etc/x-ui/x-ui.db, "select key, value from settings where key in ('webPort','webBasePath');"]
   delegate_to: "{{ item.host }}"
+  no_log: true
   loop: "{{ reach_bot_user_panels | selectattr('token', 'truthy') | list }}"
   loop_control:
     label: "{{ item.key }}"
@@ -64,6 +65,7 @@
     _vless_tags: >-
       {{ hostvars[item.item.host].xui_inbounds | default([]) | selectattr('kind', 'match', 'vless')
          | selectattr('relay', 'undefined') | map(attribute='tag') | list }}
+  no_log: true
   loop: "{{ _panel_settings.results }}"
   loop_control:
     label: "{{ item.item.key }}"
@@ -101,6 +103,13 @@
   no_log: true
   notify: Restart homelab-reach-bot
 
+# Check mode predicts the copy but leaves systemd without a unit on first install.
+- name: Check whether the bot unit already exists for the plan
+  ansible.builtin.stat:
+    path: /etc/systemd/system/homelab-reach-bot.service
+  register: _bot_unit
+  when: ansible_check_mode
+
 - name: Service
   ansible.builtin.copy:
     dest: /etc/systemd/system/homelab-reach-bot.service
@@ -132,6 +141,7 @@
   notify: Restart homelab-reach-bot
 
 - name: Bot running
+  when: not ansible_check_mode or _bot_unit.stat.exists
   ansible.builtin.systemd_service:
     name: homelab-reach-bot
     state: started

@@ -47,6 +47,7 @@ jobs:
 
       - name: Telegram bot role and security rules, VLESS lifecycle (fake panel, no network)
         run: |
+          python3 scripts/tests/test_handoff.py
           python3 ansible/roles/reach_bot/tests/test_roles.py
           python3 ansible/roles/reach_bot/tests/test_vless.py
 

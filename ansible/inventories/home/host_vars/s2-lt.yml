@@ -76,15 +76,18 @@ decoy_doh_port: 3452
 # Reliability first: everyone stays srv1-moscow. The role removes the route while false.
 dns_identity_enabled: false
 
-# Phase 6: Server 2 is the monitoring server (always on). Grafana at home reads it over wg-mgmt.
+# Retain the previous monitor settings for rollback while the lease runs out.
+watcher_enabled: true
+watcher_targets:
+  - {name: server3-prometheus, url: "http://10.99.0.13:9090"}
 blackbox_enabled: true
-monitoring_enabled: true
+monitoring_enabled: false
 monitoring_env: prod
 monitoring_node_targets: [s1-msk, s2-lt, s3-nl]   # s3-nl over wg-mgmt (both abroad)
 # Reachability (ADR 0007): agent here (direct from Lithuania), scrape both agents, and the
 # Telegram bot (/check, /sites) on this host, where Telegram is reachable.
 reach_enabled: true
-reach_bot_enabled: true
+reach_bot_enabled: false
 monitoring_reach_targets: [s1-msk, s2-lt]
 # Traffic per inbound/client (ADR 0009): exporter here, scrape both.
 xui_exporter_enabled: true
