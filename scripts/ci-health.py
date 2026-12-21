@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Health check after a CI deploy (ADR 0012): the monitoring on Server 2 must agree all is well.
+"""Health check after a CI deploy (ADR 0012): the monitoring on Server 3 must agree all is well.
 
 Passes when every blackbox probe succeeds and no alert of severity warning or critical is firing
 (Watchdog and info alerts are ignored), checked over the management tunnel. A probe that could not
@@ -8,7 +8,7 @@ scrape (up == 0): that counts as failed too, or a missing probe would pass silen
 minutes, because a deploy restarts exporters and alerts need their "for:" time to clear.
 Prints only counts and alert names (the repository's Actions logs are public).
 
-  ci-health.py [--prometheus http://10.99.0.12:9090] [--minutes 5]
+  ci-health.py [--prometheus http://10.99.0.13:9090] [--minutes 5]
 """
 import argparse
 import json
@@ -33,6 +33,9 @@ def check(base):
                        for s in scrapes if s["value"][1] != "1")
     bad_probes += unscraped
     probes = {p["metric"].get("probe", "?") for p in probes} | {u.split(" ")[0] for u in unscraped}
+    if "s1-relay-traffic" not in probes:
+        bad_probes.append("s1-relay-traffic (missing)")
+        probes.add("s1-relay-traffic")
     alerts = query(base, 'ALERTS{alertstate="firing", severity=~"warning|critical"}')
     firing = sorted({a["metric"].get("alertname", "?") for a in alerts})
     return len(probes), bad_probes, firing
@@ -40,7 +43,7 @@ def check(base):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("--prometheus", default="http://10.99.0.12:9090")
+    a.add_argument("--prometheus", default="http://10.99.0.13:9090")
     a.add_argument("--minutes", type=float, default=5)
     args = a.parse_args()
     end = time.time() + args.minutes * 60

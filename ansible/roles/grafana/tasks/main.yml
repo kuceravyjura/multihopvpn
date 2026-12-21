@@ -5,16 +5,20 @@
     dest: /etc/apt/keyrings/grafana.asc
     mode: "0644"
 
+# Minimal Debian images have neither apt-key nor gpg. APT can use the ASCII key directly.
 - name: Grafana apt repository
-  ansible.builtin.apt_repository:
-    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
-    filename: grafana
-    state: present
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/grafana.list
+    content: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n"
+    mode: "0644"
+  register: _grafana_repo
 
 - name: Install Grafana
   ansible.builtin.apt:
     name: grafana
     state: present
+    update_cache: true
+    cache_valid_time: "{{ 0 if _grafana_repo.changed else 3600 }}"
     install_recommends: false
 
 
@@ -48,7 +52,7 @@
   no_log: true
   notify: Restart grafana
 
-- name: Data source (Server 2's Prometheus over wg-mgmt)
+- name: Data source (Server 3's Prometheus over wg-mgmt)
   ansible.builtin.template:
     src: datasource.yml.j2
     dest: /etc/grafana/provisioning/datasources/homelab.yml
