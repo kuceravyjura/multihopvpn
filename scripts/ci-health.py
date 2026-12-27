@@ -11,6 +11,7 @@ Prints only counts and alert names (the repository's Actions logs are public).
   ci-health.py [--prometheus http://10.99.0.13:9090] [--minutes 5]
 """
 import argparse
+from datetime import datetime
 import json
 import sys
 import time
@@ -41,17 +42,42 @@ def check(base):
     return len(probes), bad_probes, firing
 
 
+def ready(targets, now, since=0):
+    # Match the active configuration, not the previous collector's retained series.
+    expected = {(job, host) for job in ("node", "reach", "xui") for host in ("s1-msk", "s3-nl")}
+    expected.update((job, "") for job in ("prometheus", "alertmanager", "probe_s1-relay-traffic"))
+    actual = {(t["labels"]["job"], t["labels"].get("host", "")) for t in targets}
+    if actual != expected or len(targets) != len(expected):
+        return False
+    for target in targets:
+        if target["health"] != "up":
+            return False
+        last = datetime.fromisoformat(target["lastScrape"].replace("Z", "+00:00")).timestamp()
+        # Allow one missed scheduling slot on the slowest (60 second) jobs.
+        if not max(since, now - 120) <= last <= now + 5:
+            return False
+    return True
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--prometheus", default="http://10.99.0.13:9090")
     a.add_argument("--minutes", type=float, default=5)
+    a.add_argument("--after-start", action="store_true", help="Require a new scrape of every target")
     args = a.parse_args()
+    since = time.time() if args.after_start else 0
     end = time.time() + args.minutes * 60
     while True:
         try:
-            n, bad, firing = check(args.prometheus)
+            with urllib.request.urlopen(args.prometheus + "/api/v1/targets?state=active", timeout=10) as r:
+                targets = json.load(r)["data"]["activeTargets"]
+            if ready(targets, time.time(), since):
+                n, bad, firing = check(args.prometheus)
+            else:
+                n, bad, firing = 0, ["waiting for nine fresh, healthy targets"], []
             ok = n > 0 and not bad and not firing
-            print(f"probes {n - len(bad)}/{n} ok; firing: {', '.join(firing) or 'none'}", flush=True)
+            print(f"probes {max(0, n - len(bad))}/{n} ok; firing: {', '.join(firing) or 'none'}" if n
+                  else "Waiting for fresh target scrapes", flush=True)
         except Exception as e:  # monitoring itself unreachable counts as unhealthy
             ok, bad, firing = False, ["prometheus unreachable"], []
             print(f"prometheus unreachable: {type(e).__name__}", flush=True)

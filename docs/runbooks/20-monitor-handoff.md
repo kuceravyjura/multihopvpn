@@ -45,8 +45,9 @@ unless they start with `ansible-playbook`, which runs from `ansible/`.
    delivery, removes the old watcher and starts the bot. Do not run the
    parallel playbook again.
 4. Check nine active targets (two node, two panel, two reach, one relay
-   probe, Prometheus and Alertmanager). Wait for fresh samples and verify
-   Watchdog in Alertmanager. Run `python3 scripts/ci-health.py --minutes 5`.
+   probe, Prometheus and Alertmanager). Verify Watchdog in Alertmanager.
+   Run `python3 scripts/ci-health.py --after-start --minutes 5` to require
+   a successful scrape of each target since the check started.
    Verify a single bot poller, operator access, /sites, /check, and a known
    Server 1 connection. Check delivery with an approved notification test.
 5. Run `ansible-playbook site.yml -l s2-lt --tags watcher` for temporary
@@ -54,13 +55,19 @@ unless they start with `ansible-playbook`, which runs from `ansible/`.
    available for historical queries. Its local Alertmanager is now stopped.
 6. Apply `ansible-playbook site.yml -l vm-ctl --tags grafana,recovery_kit`
    as the normal home deployment user with local privilege escalation.
-   Verify Grafana loads fresh samples and the next successful recovery kit
+   Keep the existing Grafana name `Prometheus (Server 2)` and UID `prom-s2`.
+   Renaming it during provisioning can stop Grafana from starting. Check
+   the URL under Connections and query `up` in Explore. Expect Server 3
+   and nine fresh targets. Verify the next successful recovery kit
    upload updates Server 3. Confirm the CI runner can reach the new monitor
    before releasing ordinary deployments.
 
 ## Rollback
 
-Keep the previous checkout available. Stop the new watcher on Server 2.
+Keep the previous checkout available. On Server 2 run
+`sudo systemctl disable --now homelab-watcher.timer`. Wait for
+`homelab-watcher.service` to finish. Check that the timer is disabled
+before a reboot can start it again.
 Disable and stop the bot and Alertmanager on Server 3. If operator state
 changed, preserve both copies and restore the latest verified state to
 Server 2 with the original permissions before enabling its bot. Never run
@@ -68,6 +75,18 @@ both pollers. Re-enable Server 2's original Alertmanager and bot, verify
 the relay and operator list, then restore Server 3's parallel configuration
 and watcher from the previous revision. Restore home and CI destinations
 and the previous firewall policy. Keep new operator state out of Git.
+
+Pause recovery reporting until the home destination points to Server 2.
+Compare the values of `homelab_kit.prom` and
+`homelab_restore_drill_last_timestamp_seconds.prom` in
+`/var/lib/prometheus/node-exporter` on both servers. For each file, keep
+the newest verified timestamp on Server 2. Preserve the value, install
+via a temporary file and rename, then archive Server 3's file outside
+the collector directory. Server 2 scrapes both hosts. Leaving both files
+in place can trigger a stale backup alert even after a successful upload.
+Check that each metric returns exactly one series from Server 2 and that
+the next report advances its timestamp. Use the previous revision's
+CI health check against the restored eleven-target configuration.
 
 ## Before the lease ends
 

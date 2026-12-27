@@ -93,3 +93,16 @@
     state: started
     daemon_reload: true
   ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Apply provisioning before testing Grafana
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Grafana to finish provisioning
+  ansible.builtin.uri:
+    url: "http://{{ grafana_listen_addr }}:{{ grafana_port }}/api/health"
+    return_content: true
+  register: _grafana_health
+  until: (_grafana_health.json.database | default('')) == 'ok'
+  retries: 90
+  delay: 5
+  when: not ansible_check_mode

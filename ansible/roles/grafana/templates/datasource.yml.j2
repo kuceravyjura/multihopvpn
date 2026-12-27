@@ -1,7 +1,9 @@
 # Managed by Ansible (role: grafana)
 apiVersion: 1
 datasources:
-  - name: Prometheus (Server 3)
+  # Grafana provisions by name. Renaming the existing source collides with
+  # its UID on upgrades. The URL selects the active collector.
+  - name: Prometheus (Server 2)
     uid: prom-s2
     type: prometheus
     access: proxy

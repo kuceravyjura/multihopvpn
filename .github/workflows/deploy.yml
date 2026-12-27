@@ -54,7 +54,7 @@ jobs:
               echo "Deploy to $h failed; stopping before the next server (log on the runner: $log)"; exit 1
             fi
             echo "Deploy to $h done; health check"
-            if ! python3 ../scripts/ci-health.py --minutes 5; then
+            if ! python3 ../scripts/ci-health.py --after-start --minutes 5; then
               echo "$h is not healthy after the deploy; stopping before the next server"; exit 1
             fi
           done

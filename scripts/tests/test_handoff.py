@@ -57,6 +57,23 @@ class StateTest(unittest.TestCase):
         with patch.object(module, "query", side_effect=[other, [], []]):
             self.assertIn("s1-relay-traffic (missing)", module.check("unused")[1])
 
+    def test_fresh_targets(self):
+        spec = importlib.util.spec_from_file_location("health", SCRIPT.with_name("ci-health.py"))
+        health = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(health)
+        jobs = [(job, host) for job in ("node", "reach", "xui") for host in ("s1-msk", "s3-nl")]
+        jobs += [(job, "") for job in ("prometheus", "alertmanager", "probe_s1-relay-traffic")]
+        targets = [dict(labels=dict(job=job, host=host), health="up",
+                        lastScrape="2026-12-21T12:00:00.123456789Z") for job, host in jobs]
+        now = health.datetime.fromisoformat("2026-12-21T12:00:35+00:00").timestamp()
+        self.assertTrue(health.ready(targets, now))
+        self.assertFalse(health.ready(targets[:-1], now))
+        self.assertFalse(health.ready(targets[:-1] + targets[:1], now))
+        self.assertFalse(health.ready(targets, now + 90))
+        self.assertFalse(health.ready(targets, now, since=now - 5))
+        for state in ("unknown", "down"):
+            self.assertFalse(health.ready([dict(targets[0], health=state)] + targets[1:], now))
+
     def test_running_or_enabled_source(self):
         for status in ("active", "activating", "failed", "unknown"):
             with self.assertRaises(RuntimeError):
