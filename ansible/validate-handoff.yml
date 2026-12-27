@@ -1,0 +1,47 @@
+---
+- name: Check the monitoring handoff on the controller
+  hosts: s3-nl
+  gather_facts: false
+  roles:
+    - {role: monitoring, when: false}
+    - {role: reach_bot, when: false}
+    - {role: firewall, when: false}
+    - {role: node_exporter, when: false}
+    - {role: hardening, when: false}
+  tasks:
+    - name: Validate the handoff without connecting to any server
+      vars:
+        _prom: "{{ lookup('template', 'roles/monitoring/templates/prometheus.yml.j2') | from_yaml }}"
+        _am: "{{ lookup('template', 'roles/monitoring/templates/alertmanager.yml.j2') | from_yaml }}"
+        _jobs: "{{ _prom.scrape_configs | items2dict(key_name='job_name', value_name='static_configs') }}"
+      ansible.builtin.assert:
+        that:
+          - monitoring_enabled and reach_bot_enabled and not watcher_enabled
+          - not hostvars['s2-lt'].reach_bot_enabled and not hostvars['s2-lt'].monitoring_enabled
+          - hostvars['s2-lt'].watcher_targets[0].url == 'http://10.99.0.13:9090'
+          - _am.route.receiver == 'telegram' and _am.route.routes[0].receiver == 'null'
+          - _am.receivers[1].telegram_configs[0].bot_token | length > 20
+          - _jobs.node | length == 2 and _jobs.reach | length == 2 and _jobs.xui | length == 2
+          - _jobs.node[0].targets == ['10.99.0.13:19100']
+          - _jobs.prometheus[0].targets == ['10.99.0.13:9090']
+          - (_prom.scrape_configs | last).relabel_configs[-1].replacement == '10.99.0.13:19115'
+          - reach_bot_agents.s1 == 'http://10.99.0.13:19116'
+          - reach_bot_agents.s2 == 'http://10.99.0.13:9116'
+          - reach_bot_user_panels | length == 1 and reach_bot_user_panels[0].token | length > 0
+          - reach_bot_prometheus == 'http://10.99.0.13:9090'
+          - 8443 not in firewall_public_tcp
+          - 9090 not in firewall_public_tcp
+        quiet: true
+      no_log: true
+- name: Check home services on the controller
+  hosts: vm-ctl
+  gather_facts: false
+  roles:
+    - {role: grafana, when: false}
+    - {role: recovery_kit, when: false}
+  tasks:
+    - name: Check home monitoring destinations
+      ansible.builtin.assert:
+        that:
+          - grafana_prometheus_url == 'http://10.99.0.13:9090'
+          - kit_report_host == 'ops@10.99.0.13'

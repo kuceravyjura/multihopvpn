@@ -8,6 +8,21 @@
 - name: Edge servers (VPS and staging copy)
   hosts: edge
   become: true
+  pre_tasks:
+    - name: Require operator state before enabling Server 3 notifications
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json
+            with open('/var/lib/private/homelab-reach-bot/operators.json') as f:
+                state = json.load(f)
+            if not all(isinstance(state.get(k), dict) for k in ('operators', 'pending', 'invites')):
+                raise SystemExit('Invalid operator state. See runbook 20.')
+      changed_when: false
+      when: inventory_hostname == 's3-nl' and not ansible_check_mode
+      tags: [always]
   roles:
     - role: common
       tags: [common]

@@ -193,7 +193,7 @@ class UsersUI:
         if cmd == "menu":
             return self.menu()
         if cmd == "checkhelp" and self.is_owner:
-            return self.say("Send <code>/check site.com</code>: it is tested from Moscow, for Server 1's users, and from Lithuania.")
+            return self.say("Send <code>/check site.com</code>: it is tested from Moscow, for Server 1's users, and from the Netherlands.")
         if cmd == "new":
             self.state[self.chat] = ("name",)
             return self.say("Name of the new user (it becomes the inbound's remark in the panel):", force_reply=True)

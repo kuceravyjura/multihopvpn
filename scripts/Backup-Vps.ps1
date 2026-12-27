@@ -19,11 +19,11 @@
 
 .EXAMPLE
   .\scripts\Backup-Vps.ps1
-  .\scripts\Backup-Vps.ps1 -Hosts vps2
+  .\scripts\Backup-Vps.ps1 -Hosts vps2  # legacy host while available
   .\scripts\Backup-Vps.ps1 -Latest      # newest nightly archive only (used by the scheduled task)
 #>
 param(
-    [string[]]$Hosts = @('vps1', 'vps2', 'vps3'),
+    [string[]]$Hosts = @('vps1', 'vps3'),
     [string]$Destination = (Join-Path $PSScriptRoot '..\backups'),
     # Download the newest nightly archive instead of making a new one (scheduled runs).
     [switch]$Latest

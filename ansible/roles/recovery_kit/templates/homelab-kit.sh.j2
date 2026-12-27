@@ -39,7 +39,7 @@ if [ ! -f "$CONF/repo-initialized" ]; then
   touch "$CONF/repo-initialized"
 fi
 
-report() {  # name value: write a metric on Server 2 (node_exporter text-file collector)
+report() {  # name value: write a metric on Server 3 (node_exporter text-file collector)
   printf '# TYPE %s gauge
 %s %s
 ' "$1" "$1" "$2" | ssh -o BatchMode=yes {{ kit_report_host }}     "sudo tee /var/lib/prometheus/node-exporter/$1.prom.tmp >/dev/null && sudo chmod 644 /var/lib/prometheus/node-exporter/$1.prom.tmp && sudo mv /var/lib/prometheus/node-exporter/$1.prom.tmp /var/lib/prometheus/node-exporter/$1.prom"

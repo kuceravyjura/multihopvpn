@@ -66,7 +66,7 @@ code { font-family: var(--mono); font-size: 13px; }
   </div>
   <div class="status" aria-live="polite">
     <span class="pill"><span class="dot" id="st-s1"></span>Server 1</span>
-    <span class="pill"><span class="dot" id="st-tunnel"></span>Server 2</span>
+    <span class="pill"><span class="dot" id="st-tunnel"></span>Server 3</span>
     <span class="pill"><span class="dot" id="st-s3"></span>Server 3</span>
     <span class="pill"><span class="dot" id="st-grafana"></span>Grafana (WSL)</span>
     <span class="pill"><span class="dot" id="st-staging"></span>Staging</span>
@@ -99,7 +99,7 @@ code { font-family: var(--mono); font-size: 13px; }
 
 <script>
 const SECTIONS = [
-  { title: "Server 2", hint: "Lithuania, monitoring and the bot; users abroad (its address is filtered from Russia)", cards: [
+  { title: "Server 2", hint: "Lithuania, legacy profiles (its address is filtered from Russia)", cards: [
     { name: "3x-ui panel", port: ":{{ p2.webPort }}", what: "Inbounds, clients, routing of the exit server.",
       login: "Bitwarden: 3x-ui Server 2", tag: "Tunnel + from Server 1", out: true,
       links: [["Open (tunnel)", {{ ('https://10.99.0.12:' ~ p2.webPort ~ p2.webBasePath) | to_json }}],
@@ -107,18 +107,18 @@ const SECTIONS = [
     { name: "AdGuard Home", port: ":3000", what: "DNS filtering for every user, query log, blocklists.",
       login: "Bitwarden: AdGuard Home", tag: "Tunnel only", out: true,
       links: [["Open (tunnel)", "http://10.99.0.12:3000"]] },
-    { name: "Prometheus", port: ":9090", what: "Metrics and alert rules for both servers.",
-      login: "No login (tunnel only)", tag: "Tunnel only",
-      links: [["Alerts", "http://10.99.0.12:9090/classic/alerts"], ["Targets", "http://10.99.0.12:9090/classic/targets"],
-              ["Query", "http://10.99.0.12:9090/classic/graph"]] },
   ]},
-  { title: "Server 3", hint: "Netherlands, the hidden exit: only Server 1's relay connects to it", cards: [
+  { title: "Server 3", hint: "Netherlands, relay exit, monitoring and bot", cards: [
     { name: "3x-ui panel", port: ":{{ p3.webPort }}", what: "Relay inbound from Server 1. No users here by design.",
       login: "on Server 3: sudo cat /root/.homelab/xui-panel.json (copy to Bitwarden)", tag: "Tunnel only", out: true,
       links: [["Open (tunnel)", {{ ('https://10.99.0.13:' ~ p3.webPort ~ p3.webBasePath) | to_json }}]] },
     { name: "AdGuard Home", port: ":3000", what: "DNS for Server 1's users (through the relay).",
       login: "on Server 3: sudo cat /root/.homelab/adguard.json (copy to Bitwarden)", tag: "Tunnel only", out: true,
       links: [["Open (tunnel)", "http://10.99.0.13:3000"]] },
+    { name: "Prometheus", port: ":9090", what: "Metrics and alert rules for both servers.",
+      login: "No login (tunnel only)", tag: "Tunnel only",
+      links: [["Alerts", "http://10.99.0.13:9090/classic/alerts"], ["Targets", "http://10.99.0.13:9090/classic/targets"],
+              ["Query", "http://10.99.0.13:9090/classic/graph"]] },
   ]},
   { title: "Server 1", hint: "Moscow, entry and relay", cards: [
     { name: "3x-ui panel", port: ":{{ p1.webPort }}", what: "Inbounds, clients and the relay balancer (Server 3, else directly through zapret).",
@@ -130,7 +130,7 @@ const SECTIONS = [
     { name: "Grafana", port: ":3000", what: "Dashboard: servers, services, probes, backups.",
       login: "User admin; password in the Ansible vault", tag: "This PC only",
       links: [["Open", "http://127.0.0.1:3000"]] },
-    { name: "ntfy watcher", port: "", what: "Server 1's push channel if Server 2's monitoring is gone.",
+    { name: "ntfy watcher", port: "", what: "Temporary watcher on Server 2 for Server 3.",
       login: "The topic name is the secret", tag: "Public topic", out: true,
       links: [["Open topic", {{ ('https://ntfy.sh/' ~ ntfy_topic) | to_json }}]] },
   ]},
@@ -182,7 +182,7 @@ async function probe(id, url) {
 }
 function checkAll() {
   probe("st-s1", "http://10.99.0.11:9100/metrics");
-  probe("st-tunnel", "http://10.99.0.12:9090/-/healthy");
+  probe("st-tunnel", "http://10.99.0.13:9090/-/healthy");
   probe("st-s3", "http://10.99.0.13:9100/metrics");
   probe("st-grafana", "http://127.0.0.1:3000/api/health");
   probe("st-staging", "http://10.99.0.21:9090/-/healthy");

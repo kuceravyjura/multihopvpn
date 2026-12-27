@@ -543,7 +543,7 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Probe time (Moscow -> Lithuania and back)",
+      "title": "Probe time (entry relay)",
       "datasource": {
         "type": "prometheus",
         "uid": "prom-s2"
@@ -593,7 +593,7 @@
     {
       "id": 11,
       "type": "table",
-      "title": "Can it be opened? (s1-msk/direct = from Moscow, s1-msk/user = Server 1's users, s2-lt/direct = from Lithuania)",
+      "title": "Can it be opened? (s1-msk/direct = from Moscow, s1-msk/user = Server 1's users, s3-nl/direct = from the Netherlands)",
       "datasource": {
         "type": "prometheus",
         "uid": "prom-s2"

@@ -4,7 +4,7 @@
   /menu           buttons: ➕ New user, 👥 Users (WireGuard users on both panels), 🔎 Check a site
 
   /check <site>   test now from Moscow (direct), for Server 1's users (through its routing),
-                  and from Lithuania (direct); reply with a verdict
+                  and from the Netherlands (direct); reply with a verdict
   /sites          the watched list, from Prometheus
   /help
 /check also says whether the site is on Russia's block lists (runetfreedom: ru-blocked =
@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 CFG = json.load(open("/etc/homelab-reach-bot.json"))
 
-# IPv4 first. Server 2 has an IPv6 address only from Xray's WARP outbound and no working IPv6
+# IPv4 first. The old monitoring host had no working IPv6
 # route, so trying IPv6 first made every Telegram call wait for its timeout (minutes per reply).
 _gai = socket.getaddrinfo
 socket.getaddrinfo = lambda *a, **k: sorted(_gai(*a, **k), key=lambda r: r[0] != socket.AF_INET)
@@ -163,7 +163,7 @@ def check(site):
     ok = lambda r: bool(r) and r["result"] == "ok"
     if ok(users):
         if msk and msk["result"] == "refused":
-            verdict = "The site refuses Russian addresses; Server 1's users get it from Lithuania through the relay."
+            verdict = "The site refuses Russian addresses; Server 1's users get it from the Netherlands through the relay."
         elif not ok(msk):
             verdict = "Blocked in Russia; Server 1's users get it through the relay."
         elif lst in ("ru-blocked", "ru-blocked-all"):
@@ -175,19 +175,19 @@ def check(site):
         verdict = "No user-path check on Server 1 yet."
     elif ok(lt) and msk and msk["result"] == "refused" and users["result"] == "refused":
         verdict = ("The site itself refuses Russian addresses and users reach it from Moscow: "
-                   "<b>add it to the relay list</b> so it goes out from Lithuania.")
+                   "<b>add it to the relay list</b> so it goes out from the Netherlands.")
     elif ok(lt) and not ok(msk):
         verdict = "Blocked in Russia and <b>not on the relay list</b>: add it to Server 1's relay rules."
         if lst is None:
             verdict += " (Not on the block lists yet either: a new or unofficial block.)"
     elif ok(lt) and ok(msk):
-        verdict = "Opens directly in Moscow and in Lithuania, but not for users: check Server 1's routing."
+        verdict = "Opens directly in Moscow and in the Netherlands, but not for users: check Server 1's routing."
     elif lt and lt["result"] == "dns" and msk and msk["result"] == "dns":
         verdict = "The name does not resolve anywhere: check the spelling."
     else:
-        verdict = "Lithuania cannot open it either: the site is down or blocks these servers."
+        verdict = "The reference check also failed. Check the site and both network paths."
     return "\n".join([f"🔎 <b>{name}</b>", line("Moscow, direct", msk), line("Server 1 users", users),
-                      line("Lithuania, direct", lt), LIST_TEXT[lst], "", verdict])
+                      line("the Netherlands, direct", lt), LIST_TEXT[lst], "", verdict])
 
 
 def sites():
@@ -196,17 +196,17 @@ def sites():
     table = {}
     for x in res:
         m = x["metric"]
-        col = {("s1-msk", "direct"): 0, ("s1-msk", "user"): 1, ("s2-lt", "direct"): 2}.get((m.get("host"), m.get("path")))
+        col = {("s1-msk", "direct"): 0, ("s1-msk", "user"): 1, ("s3-nl", "direct"): 2}.get((m.get("host"), m.get("path")))
         if col is not None:
             table.setdefault(m["site"], ["·", "·", "·"])[col] = "✅" if x["value"][1] == "1" else "❌"
     if not table:
         return "No data yet (the agents check every 10 minutes)."
     rows = [f"{''.join(v)}  {s}" for s, v in sorted(table.items())]
-    return "Moscow · users · Lithuania\n" + "\n".join(rows)
+    return "Moscow · users · the Netherlands\n" + "\n".join(rows)
 
 
 HELP = ("/menu: users and checks (buttons)\n"
-        "/check <site>: test it now from Moscow, for Server 1's users, and from Lithuania\n"
+        "/check <site>: test it now from Moscow, for Server 1's users, and from the Netherlands\n"
         "/sites: the watched list\n"
         "/invite: a one-time link for a new operator (24 h)\n/operators: operators and requests\n"
         "/help: this text")

@@ -47,11 +47,20 @@ dns_identity_enabled: false
 # tunnel (management through the relay); read from the panel database, no panel change.
 xui_exporter_enabled: true
 
-# Watches Server 2's monitoring (dead man's switch, ADR 0005); took over from Server 1 on
-# 2026-12-04, over wg-mgmt between two servers outside Russia. Pushes to ntfy.sh if it is gone.
-watcher_enabled: true
-watcher_targets:
-  - {name: server2-prometheus, url: "http://10.99.0.12:9090"}
+# Active monitor. The entry's exporters remain behind the reverse tunnel.
+monitoring_enabled: true
+monitoring_exit_host: s3-nl
+monitoring_node_targets: [s1-msk, s3-nl]
+monitoring_xui_targets: [s1-msk, s3-nl]
+monitoring_reach_targets: [s1-msk, s3-nl]
+monitoring_probes:
+  - name: s1-relay-traffic
+    prober: s1-msk
+    module: relay_traffic
+    target: https://www.cloudflare.com/cdn-cgi/trace
+reach_enabled: true
+reach_bot_enabled: true
+watcher_enabled: false
 
 # Panel structure from code (ADR 0011, group xray_exit): relay inbound 1111 and the design's 8443
 # (8443 stays closed in the firewall: no direct users here).
