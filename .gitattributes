@@ -3,6 +3,7 @@
 *.j2    text eol=lf
 *.yml   text eol=lf
 *.yaml  text eol=lf
+.yamllint text eol=lf
 *.cfg   text eol=lf
 # Everything Ansible copies to the Linux servers: before 2026-11-30 a Windows checkout turned these
 # into CRLF, deploys from the PC copied that, and a Linux checkout (the CI runner) disagreed.

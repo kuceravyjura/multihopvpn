@@ -5,6 +5,14 @@
     state: present
     install_recommends: false
 
+- name: Install the per-host archive check
+  ansible.builtin.copy:
+    src: verify_archives.py
+    dest: /usr/local/bin/homelab-verify-archives
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Kit script
   ansible.builtin.template:
     src: homelab-kit.sh.j2

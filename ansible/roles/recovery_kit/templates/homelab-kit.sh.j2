@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Managed by Ansible (role: recovery_kit). Encrypted recovery kit -> Google Drive (restic + rclone).
 # Run as your normal WSL user:  homelab-kit            (backup + upload + report)
-#                               homelab-kit full       (+ prune old snapshots + verify; Sundays anyway)
+#                               homelab-kit full       (+ preview retention + verify; Sundays anyway)
 #                               homelab-kit snapshots  (list)    homelab-kit restore <dir>
 set -euo pipefail
 CONF="$HOME/.config/homelab-kit"; mkdir -p "$CONF"; chmod 700 "$CONF"
@@ -66,11 +66,18 @@ if [ "${VERIFY:-}" = 1 ]; then  # restore the newest snapshot to a temp dir and 
   ok "Windows SSH key is a valid key"        "keyok '*Users/*/.ssh/id_ed25519'"
   ok "WireGuard tunnel export is readable"   "python3 -m zipfile -t \"\$(find '$T' -name wireguard-tunnels.zip | head -1)\""
   ok "access sheet present"                  "test -s \"\$(find '$T' -name ACCESS.md | head -1)\""
-  while IFS= read -r a; do ok "server archive $(basename "$a") intact" "gzip -t \"$a\""; done     < <(find "$T" -path '*backups/20*' -name '*.tar.gz' -printf '%T@ %p
-' | sort -n | tail -2 | cut -d' ' -f2-)
-  [ "$fail" = 0 ] && echo "kit verified: everything needed to recover is in the newest snapshot" || { echo "KIT INCOMPLETE"; exit 1; }
+  opts=()
+  if [ "${REQUIRE_JOURNAL:-0}" = 1 ]; then opts+=(--require-journal); fi
+  python3 /usr/local/bin/homelab-verify-archives "$T" "${opts[@]}" || fail=1
+  [ "$fail" = 0 ] && echo "kit files verified; service restoration still needs a drill" || { echo "KIT INCOMPLETE"; exit 1; }
   exit 0
 fi
+
+# A successful upload must contain recent, usable archives from every active VPS.
+# Do not publish a new success timestamp based only on a hash-valid but stale pull.
+opts=()
+if [ "${REQUIRE_JOURNAL:-0}" = 1 ]; then opts+=(--require-journal); fi
+python3 /usr/local/bin/homelab-verify-archives "$REPO" --local-archives "${opts[@]}" || { echo "KIT INCOMPLETE: no upload attempted"; exit 1; }
 
 # What a new PC needs to get everything back (all of it inside restic's encryption):
 WINHOME=$(wslpath "$(powershell.exe -NoProfile -Command '$env:USERPROFILE' | tr -d '\r')")
@@ -81,10 +88,12 @@ PATHS=("$TMP" "$HOME/.ssh" "$WINHOME/.ssh" "$REPO/backups")
 # --group-by host,tags: $TMP is a new folder every run, so grouping by paths (the default) never
 # found a parent snapshot and every run re-read all files.
 restic backup --host homelab-pc --tag kit --group-by host,tags --exclude '*.part' "${PATHS[@]}"
-# Pruning and verifying cost many Drive API calls (Google throttles rclone's shared key), so they
+# Previewing retention and verifying cost many Drive API calls (Google throttles rclone's shared key), so they
 # run once a week (Sunday) or on request: homelab-kit full
 if [ "$(date +%u)" = 7 ] || [ "${FULL:-}" = 1 ]; then
-  restic forget --host homelab-pc --tag kit {{ kit_keep }} --prune
+  # A different temporary path on every run fragmented retention into singleton groups.
+  # Review the combined removal list before authorizing pruning.
+  restic forget --host homelab-pc --tag kit --group-by host,tags {{ kit_keep }} --dry-run
   restic check
 fi
 
