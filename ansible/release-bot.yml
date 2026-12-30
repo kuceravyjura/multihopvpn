@@ -46,24 +46,33 @@
           - /usr/bin/python3
           - -B
           - -c
-          - |
+          - &panel_probe |
             import json, subprocess, sys
             from pathlib import Path
-            unit = 'homelab-reach-bot.service'
-            subprocess.check_call(['systemctl', 'is-active', '--quiet', unit])
-            subprocess.check_call(['systemctl', 'is-enabled', '--quiet', unit])
-            pid = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', '--value', unit], text=True).strip()
-            pollers = subprocess.check_output(['pgrep', '-f', '^/usr/bin/python3 /usr/local/sbin/homelab-reach-bot$'], text=True).split()
-            if pollers != [pid] or pid == '0':
-                raise SystemExit('Unexpected bot poller count')
-            env = dict(item.split(b'=', 1) for item in Path('/proc', pid, 'environ').read_bytes().split(b'\0') if b'=' in item)
-            cfg = json.loads(Path('/etc/homelab-reach-bot.json').read_text())
+            # The installed predecessor only manages S1. B must also read legacy S2 users.
+            candidate = len(sys.argv) > 1
+            root = Path(sys.argv[1]) if candidate else Path('/')
+            if candidate:
+                env = dict(line.split(b'=', 1) for line in (root / 'etc/homelab-reach-bot.env').read_bytes().splitlines()
+                           if line.startswith(b'XUI_TOKEN_') and b'=' in line)
+            else:
+                unit = 'homelab-reach-bot.service'
+                subprocess.check_call(['systemctl', 'is-active', '--quiet', unit])
+                subprocess.check_call(['systemctl', 'is-enabled', '--quiet', unit])
+                pid = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', '--value', unit], text=True).strip()
+                pattern = '^/usr/bin/python3 /usr/local/sbin/homelab-reach-bot$'
+                pollers = subprocess.check_output(['pgrep', '-f', pattern], text=True).split()
+                if pollers != [pid] or pid == '0':
+                    raise SystemExit('Unexpected bot poller count')
+                environ = Path('/proc', pid, 'environ').read_bytes()
+                env = dict(item.split(b'=', 1) for item in environ.split(b'\0') if b'=' in item)
+            cfg = json.loads((root / 'etc/homelab-reach-bot.json').read_text())
             panels = {p['key']: p for p in cfg['panels']}
-            if not {'s1', 's2'}.issubset(panels):
-                raise SystemExit('Missing existing panel')
-            sys.path.insert(0, '/usr/local/lib/homelab-bot')
+            if 's1' not in panels or (candidate and 's2' not in panels):
+                raise SystemExit('Missing required panel')
+            sys.path.insert(0, str(root / 'usr/local/lib/homelab-bot'))
             from xui_users import Panel
-            for key in ('s1', 's2'):
+            for key in ('s1', 's2') if 's2' in panels else ('s1',):
                 p = panels[key]
                 token = env[f'XUI_TOKEN_{key.upper()}'.encode()].decode()
                 panel = Panel(key, p['title'], p['base'], token, p['endpoint_host'], int(p['port_lo']),
@@ -141,6 +150,17 @@
     - name: Render the integrated bot into the private candidate
       ansible.builtin.include_role:
         name: reach_bot
+
+    - name: Verify both panel APIs using the rendered candidate before activation
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -B
+          - -c
+          - *panel_probe
+          - "{{ reach_bot_install_root }}"
+      changed_when: false
+      no_log: true
 
     - name: Activate candidate under the host-local rollback lock
       ansible.builtin.command:
