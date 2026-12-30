@@ -3,21 +3,23 @@
 # is reachable. Same bot as the alerts; operators keep their existing access.
 reach_bot_token: "{{ vault_telegram_bot_token }}"
 reach_bot_chat_id: "{{ vault_telegram_chat_id }}"
+reach_bot_entry: "{{ groups['xray_entry'] | first }}"
+reach_bot_reference: "{{ inventory_hostname }}"
 reach_bot_agents:
   s1: >-
-    http://{{ hostvars[hostvars['s1-msk'].mgmt_reach_host].wg_mgmt_ip }}:{{
-    (reach_port | default(9116) | int) + (hostvars['s1-msk'].mgmt_reach_offset | int) }}
+    http://{{ hostvars[hostvars[reach_bot_entry].mgmt_reach_host].wg_mgmt_ip }}:{{
+    (hostvars[reach_bot_entry].reach_port | default(9116) | int) + (hostvars[reach_bot_entry].mgmt_reach_offset | int) }}
   s2: >-
-    http://{{ hostvars[hostvars['s3-nl'].mgmt_reach_host].wg_mgmt_ip }}:{{
-    (reach_port | default(9116) | int) + (hostvars['s3-nl'].mgmt_reach_offset | int) }}
-reach_bot_prometheus: "http://{{ prometheus_listen }}"
+    http://{{ hostvars[hostvars[reach_bot_reference].mgmt_reach_host].wg_mgmt_ip }}:{{
+    (hostvars[reach_bot_reference].reach_port | default(9116) | int) + (hostvars[reach_bot_reference].mgmt_reach_offset | int) }}
+reach_bot_prometheus: "http://{{ prometheus_listen | default(wg_mgmt_ip ~ ':9090') }}"
 
-# WireGuard user management (ADR 0010). A panel appears in the bot only when its token is in the
-# vault (vault_xui_token_s1: 3x-ui API tokens with scope node-sync). New configs use the
-# server's domain as the endpoint, so an IP change only needs a DNS update.
-reach_bot_user_panels:
-  - key: s1
-    host: s1-msk
-    title: "Server 1 · Moscow"
-    endpoint: "{{ vault_s1_domain | default('') }}"
-    token: "{{ vault_xui_token_s1 | default('') }}"
+# Discover panels from host policy and scoped credentials at deploy time.
+reach_bot_panel_group: vps
+# B uses existing WireGuard panels; C adds the separately verified direct panel.
+reach_bot_direct_panel_enabled: false
+reach_bot_reboot_cooldown: 1800
+reach_bot_reboot_enabled: false
+
+# Empty in ordinary role execution; guarded rollout writes only to the private candidate tree.
+reach_bot_install_root: ""

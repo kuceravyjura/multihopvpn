@@ -1,0 +1,89 @@
+---
+- name: Default to no reboot access
+  ansible.builtin.set_fact:
+    _reboot_routes: {}
+
+- name: Check selected management hosts and pins
+  ansible.builtin.assert:
+    that:
+      - item in groups['vps']
+      - item in ['s1-msk', 's2-lt', 's3-nl']
+      - vault_reboot_host_keys[item] is match('^ssh-ed25519 [A-Za-z0-9+/=]+$')
+      - reach_bot_reboot_cooldown | int >= 60
+    quiet: true
+  loop: "{{ bot_reboot_hosts | default([]) }}"
+  no_log: true
+
+- name: Require an armed guarded release before enabling reboot access
+  when: reach_bot_reboot_enabled | bool
+  block:
+    - name: Require a deliberate guarded activation
+      ansible.builtin.assert:
+        that:
+          - release_apply | default(false) | bool
+          - release_id is defined
+          - bot_reboot_hosts | default([]) | sort == ['s1-msk', 's2-lt', 's3-nl']
+        quiet: true
+
+    - name: Confirm the matching host-local lease is armed and unexpired
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, /usr/local/sbin/homelab-bot-release, verify, "{{ release_id }}"]
+      changed_when: false
+
+- name: Use existing management paths independently of profile policy
+  ansible.builtin.set_fact:
+    _reboot_routes: >-
+      {{ _reboot_routes | combine({item.split('-')[0]:
+         {'address': hostvars[hostvars[item].mgmt_reach_host].wg_mgmt_ip,
+          'port': 9228 + (hostvars[item].mgmt_reach_offset | int)}}) }}
+  loop: "{{ (bot_reboot_hosts | default([])) if reach_bot_reboot_enabled | bool else [] }}"
+
+- name: Install the same freshness check as CI
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../scripts/ci-health.py"
+    dest: "{{ reach_bot_install_root }}/usr/local/lib/homelab-bot/bot_health.py"
+    mode: "0644"
+  notify: Restart homelab-reach-bot
+
+- name: Provide a restricted client identity and pinned host keys
+  when: _reboot_routes | length > 0
+  block:
+    - name: Install SSH client and dynamic user name resolution
+      ansible.builtin.apt:
+        name: [openssh-client, libnss-systemd]
+        state: present
+
+    - name: Verify dynamic user is visible to the SSH client
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --quiet
+          - --wait
+          - --pipe
+          - --collect
+          - --property=DynamicUser=yes
+          - /bin/sh
+          - -c
+          - 'getent passwd "$(id -u)" >/dev/null'
+      changed_when: false
+
+    - name: Provide the key through systemd credentials
+      ansible.builtin.copy:
+        content: "{{ vault_reboot_private_key | trim }}\n"
+        dest: "{{ reach_bot_install_root }}/etc/homelab-reboot.key"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      notify: Restart homelab-reach-bot
+
+    - name: Pin each target independently
+      ansible.builtin.copy:
+        dest: "{{ reach_bot_install_root }}/etc/homelab-reboot.hosts"
+        content: |
+          {% for host in bot_reboot_hosts %}
+          {{ host.split('-')[0] }} {{ vault_reboot_host_keys[host] }}
+          {% endfor %}
+        mode: "0644"
+      no_log: true
+      notify: Restart homelab-reach-bot

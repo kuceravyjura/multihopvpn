@@ -13,6 +13,16 @@ on:
     paths:
       - "ansible/**"
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Deployment operation
+        type: choice
+        options: [site, bot, confirm-bot]
+        default: site
+      release_id:
+        description: Bot release ID (only for confirm-bot)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -25,7 +35,7 @@ env:
   ANSIBLE_VAULT_PASSWORD_FILE: /home/gha/.ansible/homelab-vault-pass
   ANSIBLE_COLLECTIONS_PATH: /home/gha/homelab/ansible/collections
   ANSIBLE_NOCOLOR: "1"
-  CI_SKIP_TAGS: firewall,hardening,wg_mgmt   # lock-out risk: those stay manual from the PC
+  CI_SKIP_TAGS: firewall,hardening,wg_mgmt,reach_bot,reboot_endpoint,xui_config   # guarded rollout and connectivity changes stay manual
 
 jobs:
   deploy:
@@ -37,6 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Ansible collections
+        if: inputs.operation != 'confirm-bot'
         working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yml -p "$ANSIBLE_COLLECTIONS_PATH" > /dev/null
 
@@ -44,6 +55,7 @@ jobs:
         run: python3 scripts/ci-health.py --minutes 1
 
       - name: Server 3, then Server 1, each followed by a health check
+        if: github.event_name == 'push' || inputs.operation == 'site'
         working-directory: ansible
         run: |
           mkdir -p ~/ci-logs && find ~/ci-logs -type f -mtime +30 -delete
@@ -58,3 +70,33 @@ jobs:
               echo "$h is not healthy after the deploy; stopping before the next server"; exit 1
             fi
           done
+
+      # B: reuse the tested guarded bot playbook on S3 only. No site play or automatic retry.
+      - name: Activate bot under existing rollback lease
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'bot'
+        working-directory: ansible
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          umask 077
+          mkdir -p ~/ci-logs
+          id="b-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          log=~/ci-logs/deploy-$id.log
+          echo "Bot release ID: $id" >> "$GITHUB_STEP_SUMMARY"
+          ansible-playbook release-bot.yml -l s3-nl -e "release_id=$id release_apply=true" > "$log" 2>&1
+          python3 ../scripts/ci-health.py --after-start --minutes 3
+          echo "Check Telegram; dispatch confirm-bot with $id within the 15-minute lease. Otherwise rollback is automatic."
+
+      - name: Confirm bot after owner acceptance
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'confirm-bot'
+        working-directory: ansible
+        env:
+          BOT_RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$BOT_RELEASE_ID" =~ ^b-[0-9]+-[0-9]+$ ]]
+          umask 077
+          mkdir -p ~/ci-logs
+          ansible s3-nl -b -m ansible.builtin.command \
+            -a "/usr/bin/python3 /usr/local/sbin/homelab-bot-release commit $BOT_RELEASE_ID" \
+            > ~/ci-logs/confirm-bot-${GITHUB_RUN_ID}.log 2>&1
+          echo "Bot release confirmed."

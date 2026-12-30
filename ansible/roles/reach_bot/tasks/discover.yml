@@ -1,0 +1,37 @@
+---
+- name: Start with an empty panel inventory
+  ansible.builtin.set_fact:
+    _bot_hosts: []
+    _bot_panels: []
+
+- name: Discover user panels with a scoped token
+  ansible.builtin.set_fact:
+    _bot_hosts: >-
+      {{ _bot_hosts + [dict(host=item, key=_key, title=_host.bot_title | default(item),
+         endpoint=lookup('vars', 'vault_' ~ _key ~ '_domain', default=''),
+         direct_only=(_mode == 'vless'), accepting=_host.bot_accept_new | default(true) | bool)] }}
+  vars:
+    _host: "{{ hostvars[item] }}"
+    _key: "{{ _host.bot_key | default(item.split('-')[0]) }}"
+    _mode: "{{ _host.bot_profiles | default('off') }}"
+  loop: "{{ groups.get(reach_bot_panel_group, []) }}"
+  when:
+    - _mode == 'wireguard' or (_mode == 'vless' and reach_bot_direct_panel_enabled | bool)
+    - lookup('vars', 'vault_xui_token_' ~ _key, default='') | length > 0
+  no_log: true
+
+- name: Check panel identity and user ports before installing the bot
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[a-z][a-z0-9_]{0,15}$')
+      - _bot_hosts | selectattr('key', 'equalto', item.key) | list | length == 1
+      - item.endpoint | length > 0
+      - item.direct_only or (_host.firewall_user_udp_range | default('')) is match('^[0-9]+-[0-9]+$')
+      - not item.direct_only or (_direct | length == 1 and _direct[0].kind == 'vless-reality-tcp' and _direct[0].port == 8443)
+  vars:
+    _host: "{{ hostvars[item.host] }}"
+    _direct: >-
+      {{ _host.xui_inbounds | default([]) | selectattr('kind', 'match', 'vless')
+         | selectattr('relay', 'undefined') | selectattr('port', 'in', _host.firewall_public_tcp | default([])) | list }}
+  loop: "{{ _bot_hosts }}"
+  no_log: true

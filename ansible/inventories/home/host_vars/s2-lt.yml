@@ -144,6 +144,9 @@ monitoring_probes:
 
 # WireGuard users created by the bot (ADR 0010): one UDP range instead of a port per person.
 firewall_user_udp_range: "20000-29999"
+bot_title: "Сервер 2 · Литва"
+bot_profiles: wireguard
+bot_accept_new: false
 
 # Panel structure from code (ADR 0011, group xray_exit).
 # On since 2026-11-30: every normal run makes the panel's structure match the code (users untouched;
