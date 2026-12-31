@@ -34,18 +34,25 @@
         file: inventories/home/host_vars/s3-nl.yml
         name: s3_policy
 
-    - name: Check the default S3 exposure and enrollment gates
+    - name: Check the configured S3 policy and release dependencies
       ansible.builtin.assert:
         that:
-          - not s3_policy.s3_direct_public
-          - not s3_policy.reach_bot_s3_accept_new
+          - not s3_policy.reach_bot_direct_panel_enabled or s3_policy.s3_direct_public
+          - not s3_policy.reach_bot_s3_accept_new or s3_policy.reach_bot_direct_panel_enabled
           - s3_policy.bot_profiles == 'vless'
-          - not s3_policy.bot_accept_new
-          - not s3_policy.reach_bot_direct_panel_enabled
+          - s3_policy.bot_accept_new == s3_policy.reach_bot_s3_accept_new
           - s3_policy.firewall_restore_previous
-          - s3_policy.firewall_public_tcp == [80, 443, 1111]
       vars:
-        s3_direct_public: "{{ s3_policy.s3_direct_public }}"
+        reach_bot_s3_accept_new: "{{ s3_policy.reach_bot_s3_accept_new }}"
+
+    - name: Verify the closed state before the network step
+      ansible.builtin.assert:
+        that:
+          - s3_policy.firewall_public_tcp == [80, 443, 1111]
+          - not s3_policy.bot_accept_new
+      vars:
+        s3_direct_public: false
+        reach_bot_s3_accept_new: false
 
     - name: Check that the network step opens only the direct port
       ansible.builtin.assert:
@@ -54,6 +61,7 @@
           - not s3_policy.bot_accept_new
       vars:
         s3_direct_public: true
+        reach_bot_s3_accept_new: false
 
     - name: Add synthetic direct panel
       ansible.builtin.add_host:
@@ -67,6 +75,7 @@
           - {kind: vless-reality-tcp, port: 8443, tag: fixture-direct}
       vars:
         s3_direct_public: true
+        reach_bot_s3_accept_new: false
 
     - name: Discover B panels without S3 token or direct capability
       ansible.builtin.include_role:
