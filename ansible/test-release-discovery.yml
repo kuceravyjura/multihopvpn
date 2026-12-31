@@ -1,0 +1,71 @@
+---
+# Local synthetic inventory only: does not contact a panel or production hosts.
+- name: Verify independent release B panel selection
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    reach_bot_enabled: false
+    reach_bot_panel_group: cycle_fixture_panels
+    vault_s1_domain: s1.invalid
+    vault_s2_domain: s2.invalid
+    vault_s3_domain: s3.invalid
+    vault_xui_token_s1: synthetic-s1
+    vault_xui_token_s2: synthetic-s2
+  # Match site.yml on a non-bot host before discovery defines any panel facts.
+  roles:
+    - role: reach_bot
+      when: reach_bot_enabled | default(false)
+  tasks:
+    - name: Add existing synthetic WireGuard panels
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: cycle_fixture_panels
+        bot_key: "{{ item.key }}"
+        bot_profiles: wireguard
+        bot_accept_new: "{{ item.accepting }}"
+        firewall_user_udp_range: 30000-30010
+      loop:
+        - {name: fixture-s1, key: s1, accepting: true}
+        - {name: fixture-s2, key: s2, accepting: false}
+
+    - name: Add synthetic direct panel
+      ansible.builtin.add_host:
+        name: fixture-s3
+        groups: cycle_fixture_panels
+        bot_key: s3
+        bot_profiles: vless
+        bot_accept_new: false
+        firewall_public_tcp: [8443]
+        xui_inbounds:
+          - {kind: vless-reality-tcp, port: 8443, tag: fixture-direct}
+
+    - name: Discover B panels without S3 token or direct capability
+      ansible.builtin.include_role:
+        name: reach_bot
+        tasks_from: discover.yml
+      vars:
+        reach_bot_direct_panel_enabled: false
+
+    - name: Verify only existing panels are selected
+      ansible.builtin.assert:
+        that:
+          - _bot_hosts | map(attribute='key') | sort == ['s1', 's2']
+          - not (_bot_hosts | selectattr('key', 'equalto', 's2') | first).accepting
+        quiet: true
+
+    - name: Discover C panel when explicitly enabled and scoped token supplied
+      ansible.builtin.include_role:
+        name: reach_bot
+        tasks_from: discover.yml
+      vars:
+        reach_bot_direct_panel_enabled: true
+        vault_xui_token_s3: synthetic-s3
+
+    - name: Verify C direct panel is present but closed to new provisioning
+      ansible.builtin.assert:
+        that:
+          - _bot_hosts | map(attribute='key') | sort == ['s1', 's2', 's3']
+          - (_bot_hosts | selectattr('key', 'equalto', 's3') | first).direct_only
+          - not (_bot_hosts | selectattr('key', 'equalto', 's3') | first).accepting
+        quiet: true

@@ -1,0 +1,173 @@
+---
+# Explicit, guarded bot-only rollout. Never selects the entry or legacy server.
+- name: Prepare and arm the bot rollout lease
+  hosts: s3-nl
+  gather_facts: false
+  become: true
+  force_handlers: false
+  vars:
+    reach_bot_install_root: "/var/lib/homelab-bot-release/{{ release_id }}/candidate"
+  tasks:
+    - name: Require a transaction id and explicit host selection
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == ['s3-nl']
+          - release_id is defined
+          - release_id is match('^[a-z0-9-]{1,64}$')
+          - release_apply | default(false) | bool
+          - not ansible_check_mode
+          - reach_bot_enabled | default(false) | bool
+          - vault_xui_token_s1 | default('') | length > 0
+          - vault_xui_token_s2 | default('') | length > 0
+          - not (reach_bot_direct_panel_enabled | default(false) | bool) or (vault_xui_token_s3 | default('') | length > 0)
+          - not (reach_bot_s3_accept_new | default(false) | bool) or reach_bot_direct_panel_enabled | default(false) | bool
+        quiet: true
+      no_log: true
+
+    - name: Validate authoritative operator state before any writes
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import json
+            with open('/var/lib/private/homelab-reach-bot/operators.json') as f:
+                state = json.load(f)
+            if not all(isinstance(state.get(k), dict) for k in ('operators', 'pending', 'invites')):
+                raise SystemExit('Invalid operator state')
+      changed_when: false
+      check_mode: false
+      no_log: true
+      tags: [bot_preflight]
+
+    - name: Verify current poller and read-only panel access
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -B
+          - -c
+          - &panel_probe |
+            import json, subprocess, sys
+            from pathlib import Path
+            # The installed predecessor only manages S1. B must also read legacy S2 users.
+            candidate = len(sys.argv) > 1
+            root = Path(sys.argv[1]) if candidate else Path('/')
+            if candidate:
+                env = dict(line.split(b'=', 1) for line in (root / 'etc/homelab-reach-bot.env').read_bytes().splitlines()
+                           if line.startswith(b'XUI_TOKEN_') and b'=' in line)
+            else:
+                unit = 'homelab-reach-bot.service'
+                subprocess.check_call(['systemctl', 'is-active', '--quiet', unit])
+                subprocess.check_call(['systemctl', 'is-enabled', '--quiet', unit])
+                pid = subprocess.check_output(['systemctl', 'show', '-p', 'MainPID', '--value', unit], text=True).strip()
+                pattern = '^/usr/bin/python3 /usr/local/sbin/homelab-reach-bot$'
+                pollers = subprocess.check_output(['pgrep', '-f', pattern], text=True).split()
+                if pollers != [pid] or pid == '0':
+                    raise SystemExit('Unexpected bot poller count')
+                environ = Path('/proc', pid, 'environ').read_bytes()
+                env = dict(item.split(b'=', 1) for item in environ.split(b'\0') if b'=' in item)
+            cfg = json.loads((root / 'etc/homelab-reach-bot.json').read_text())
+            panels = {p['key']: p for p in cfg['panels']}
+            if 's1' not in panels or (candidate and 's2' not in panels):
+                raise SystemExit('Missing required panel')
+            sys.path.insert(0, str(root / 'usr/local/lib/homelab-bot'))
+            from xui_users import Panel
+            for key in ('s1', 's2') if 's2' in panels else ('s1',):
+                p = panels[key]
+                token = env[f'XUI_TOKEN_{key.upper()}'.encode()].decode()
+                panel = Panel(key, p['title'], p['base'], token, p['endpoint_host'], int(p['port_lo']),
+                              int(p['port_hi']), vless_tags=p.get('vless_tags', []), sub_url=p.get('sub_url', ''))
+                panel.wg_users()
+      changed_when: false
+      check_mode: false
+      no_log: true
+      tags: [bot_preflight]
+
+    - name: Install root-only rollback helper
+      ansible.builtin.copy:
+        src: roles/reach_bot/files/bot_release_guard.py
+        dest: /usr/local/sbin/homelab-bot-release
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install host-local rollback service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/homelab-bot-release.service
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Check Homelab bot rollout lease
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/python3 /usr/local/sbin/homelab-bot-release expire
+          TimeoutStartSec=120
+
+    - name: Install rollback timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/homelab-bot-release.timer
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Expire unfinished Homelab bot rollout lease
+          [Timer]
+          OnBootSec=30s
+          OnCalendar=*-*-* *:*:00
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+
+    - name: Enable independent rollback check before deployment
+      ansible.builtin.systemd_service:
+        name: homelab-bot-release.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Verify timer is active before the lease is armed
+      ansible.builtin.command:
+        argv: [systemctl, is-active, homelab-bot-release.timer]
+      changed_when: false
+
+    - name: Save the live bot installation and arm rollback
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, /usr/local/sbin/homelab-bot-release, arm, "{{ release_id }}", --seconds, "900"]
+      changed_when: true
+
+    - name: Create candidate parent folders (private and not live)
+      ansible.builtin.file:
+        path: "{{ reach_bot_install_root }}/{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop: [usr/local/lib, usr/local/sbin, etc/systemd/system]
+
+    - name: Render the integrated bot into the private candidate
+      ansible.builtin.include_role:
+        name: reach_bot
+
+    - name: Verify both panel APIs using the rendered candidate before activation
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -B
+          - -c
+          - *panel_probe
+          - "{{ reach_bot_install_root }}"
+      changed_when: false
+      no_log: true
+
+    - name: Activate candidate under the host-local rollback lock
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, /usr/local/sbin/homelab-bot-release, activate, "{{ release_id }}"]
+      changed_when: true
+
+    - name: Check installed bot and leave lease armed
+      ansible.builtin.command:
+        argv: [systemctl, is-active, homelab-reach-bot.service]
+      changed_when: false

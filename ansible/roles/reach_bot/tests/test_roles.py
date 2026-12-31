@@ -1,14 +1,25 @@
 """Role and security rules of the bot's users screens (bot_users, bot_access), with a fake panel and
 Telegram: python3 ansible/roles/reach_bot/tests/test_roles.py"""
+import importlib.util
 import sys, os, json, tempfile, types
-sys.path.insert(0, sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files"))
+from pathlib import Path
+
+files_dir = Path(__file__).resolve().parents[1] / "files"
+sys.path.insert(0, str(files_dir))
+import bot_access as A
+
+spec = importlib.util.spec_from_file_location("roles_test_bot_users", files_dir / "bot_users.py")
+B = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(B)
 fake_x = types.ModuleType("xui_users")
 fake_x.js = lambda v: v if isinstance(v, dict) else json.loads(v or "{}")
 fake_x.qr_png = lambda t: b"png"
-sys.modules["xui_users"] = fake_x
-import bot_users as B, bot_access as A
+fake_x.PANEL_ERRORS = (OSError, RuntimeError, ValueError)
+B.X = fake_x
 
 class Panel:
+    direct_only = False
+    accepting = True
     key, title = "s1", "Server 1"
     vless_tags = ["inbound-8443"]
     sub_url = "http://10.211.7.10/s/"
@@ -20,8 +31,11 @@ class Panel:
     def create_vless(s, i, name): s.vl[int(i)] = {"traffic": 0, "name": name}
     def vless_links(s, i, label): return [("TCP", f"vless://uuid@h:8443?type=tcp#{label}")]
     def sub_link(s, i): return s.sub_url + s.vl[int(i)].get("sub", "sub1") if int(i) in s.vl else ""
-    def new_sub(s, i): s.vl[int(i)]["sub"] = "sub2"; return s.sub_link(i)
-    def create_user(s, name, remark=None):
+    def subscription(s, i):
+        link = s.sub_link(i)
+        return link, ("user", str(i), (("tcp", link.removeprefix(s.sub_url)),)) if link else None
+    def new_sub(s, i, sub_id=None, expected=None): s.vl[int(i)]["sub"] = sub_id; return s.sub_link(i)
+    def create_user(s, name, remark=None, request_id=None):
         s.n += 1; c = {"email": f"{name.lower()}-ab12-dev1"}
         s.ibs[s.n] = {"id": s.n, "remark": remark or name, "enable": True, "port": 20000 + s.n, "settings": {"clients": [c]}}
         return s.ibs[s.n], c
@@ -35,7 +49,15 @@ class Panel:
     def conf(s, ib, email, label=None): return f"# {label}\n"
 
 sent = []
-tg = lambda m, **p: sent.append((p.get("chat_id"), p.get("text", "")))
+buttons = []
+def tg(method, **params):
+    sent.append((params.get("chat_id"), params.get("text", "")))
+    if "inline_keyboard" in params.get("reply_markup", ""):
+        buttons.append(json.loads(params["reply_markup"])["inline_keyboard"])
+
+def button(prefix):
+    return next(b["callback_data"] for row in buttons[-1] for b in row if b["callback_data"].startswith(prefix))
+
 files = []
 send_file = lambda m, f, fn, data, **p: files.append((p["chat_id"], fn, data))
 OWNER, OP, OP2 = "100", "200", "300"
@@ -54,10 +76,10 @@ assert A.Access(acc.path).is_operator(OP), "operators survive a restart"
 op = B.UsersUI(tg, send_file, OP, panels, "operator", OWNER, acc)
 
 # operator creates a user: tagged in the panel, owner told, config shows the clean name
-op.on_callback("new"); op.on_text("Anna"); op.on_callback("srv:s1")
+op.on_callback("new"); op.on_text("Anna"); op.on_callback(button("srv:s1:"))
 assert p.ibs[2]["remark"] == "Anna #op200", p.ibs[2]["remark"]
 assert files[-2][0] == OP and files[-2][1] == "Anna-dev1.conf" and b"#op" not in files[-2][2]
-assert any(c == OWNER and "created <b>Anna</b>" in t for c, t in sent)
+assert any(c == OWNER and "профиль <b>Anna</b> создан" in t for c, t in sent)
 
 # visibility: operator sees only Anna; owner sees both
 assert [u["name"] for u in op.users("s1")] == ["Anna"]
@@ -76,16 +98,16 @@ sent.clear(); files.clear()
 op.on_callback("vl:s1:2")
 assert p.vl[2]["name"] == "Anna"
 assert any(c == OP and "vless://" in t for c, t in sent) and any(f[0] == OP and f[1] == "qr.png" for f in files)
-assert any(c == OWNER and "made VLESS for <b>Anna</b>" in t for c, t in sent)
+assert any(c == OWNER and "для <b>Anna</b> создан профиль VLESS" in t for c, t in sent)
 assert any(c == OP and "http://10.211.7.10/s/sub1" in t for c, t in sent), "the subscription link follows the direct links"
 # a new subscription link: the old one is cut, the operator gets the new one, the owner is told
-sent.clear(); op.on_callback("vsnew:s1:2")
-assert any(c == OP and "s/sub2" in t and "no longer works" in t for c, t in sent)
-assert any(c == OWNER and "new subscription link for <b>Anna</b>" in t for c, t in sent)
+sent.clear(); op.on_callback(button("vsnew:s1:2:"))
+assert any(c == OP and p.sub_link(2) in t and "больше не работает" in t for c, t in sent)
+assert any(c == OWNER and "обновлена ссылка подписки для <b>Anna</b>" in t for c, t in sent)
 p.vl[2]["traffic"] = 123; op.on_callback("vl:s1:2")
 assert p.vl[2]["traffic"] == 123, "a second press resends, it does not make a new client"
 sent.clear(); op.on_callback("u:s1:2")
-assert any("VLESS: 0 MB" in t for c, t in sent), "the user screen shows the VLESS line"
+assert any("VLESS: 0 МБ" in t for c, t in sent), "the user screen shows the VLESS line"
 # owner-only commands are refused for the operator
 op.on_callback("delyes:s1:2"); op.on_callback("del:s1:2"); op.on_callback("restore:s1:2")
 assert 2 in p.ibs, "operator must never delete"
@@ -109,12 +131,69 @@ p.delete_user(p.n)
 op.on_callback("markyes:s1:2")
 assert p.ibs[2]["enable"] is False and p.ibs[2]["remark"] == "[del] Anna #op200"
 assert op.users("s1") == []
-assert any(c == OWNER and "marked <b>Anna</b>" in t for c, t in sent)
+assert any(c == OWNER and "профиль <b>Anna</b> (Server 1) помечен на удаление" in t for c, t in sent)
 # owner restores, then the operator sees it again; then mark + owner confirms delete
 owner.on_callback("restore:s1:2"); assert p.ibs[2]["enable"] and p.ibs[2]["remark"] == "Anna #op200"
 assert [u["name"] for u in op.users("s1")] == ["Anna"]
-op.on_callback("markyes:s1:2"); owner.on_callback("delyes:s1:2"); assert 2 not in p.ibs
-assert any(c == OP and "deleted by the owner" in t for c, t in sent)
+op.on_callback("markyes:s1:2")
+def review(i):
+    owner.on_callback(f"del:s1:{i}")
+    assert "Server 1" in sent[-1][1] and i in p.ibs
+    return buttons[-1][-1][0]["callback_data"]
+owner.on_callback("delyes:s1:2")
+assert 2 in p.ibs, "a pre-upgrade confirmation must expire"
+old = review(2)
+owner.on_callback(buttons[-1][0][0]["callback_data"])
+owner.on_callback(old)
+assert 2 in p.ibs, "cancel invalidates the confirmation"
+choice = review(2)
+op.on_callback(choice)
+assert 2 in p.ibs
+owner.on_callback(choice)
+assert 2 not in p.ibs
+assert any(c == OP and "Владелец удалил профиль" in t for c, t in sent)
+owner.on_callback(choice)
+assert 1 in p.ibs
+choice = review(1)
+p.add_device(1, "tablet")
+owner.on_callback(choice)
+assert 1 in p.ibs, "changed devices require a new confirmation"
+from unittest.mock import patch
+with patch.object(B.time, "monotonic", return_value=100):
+    expired = review(1)
+with patch.object(B.time, "monotonic", return_value=221):
+    owner.on_callback(expired)
+assert 1 in p.ibs
+offline = Panel()
+offline.title = "Server 2"
+with patch.dict(panels, s2=offline), patch.object(offline, "wg_users", side_effect=TimeoutError):
+    owner.on_callback("users")
+    assert "недоступен" in sent[-1][1] and "Server 1" in buttons[-1][0][0]["text"]
+    assert buttons[-1][-1][0]["callback_data"] == "users"
+
+# A retiring server stays manageable, even through old Telegram messages.
+old_panel = Panel()
+old_panel.title = "Existing only"
+old_panel.accepting = False
+old_panel.create_user("Existing")
+with patch.dict(panels, s2=old_panel):
+    owner.on_callback("new")
+    owner.on_text("Test")
+    choices = [b["callback_data"].split(":")[1] for row in buttons[-1] for b in row if b["callback_data"].startswith("srv:")]
+    assert choices == ["s1"]
+    owner.on_callback("srv:s2")
+    assert old_panel.n == 1
+    owner.on_callback("menu")
+    owner.on_callback("u:s2:1")
+    assert not any(b["callback_data"].startswith(("dev:", "vl:")) for row in buttons[-1] for b in row)
+    owner.on_callback("vl:s2:1")
+    owner.on_callback("dev:s2:1")
+    assert not old_panel.vl and not owner.pending()
+    owner.on_callback("dis:s2:1")
+    assert not old_panel.ibs[1]["enable"]
+    with patch.object(p, "accepting", False):
+        owner.on_callback("new")
+        assert not owner.pending() and "Сейчас нет серверов" in sent[-1][1]
 
 # revoke: a revoked operator's screens stop (main() rebuilds by role); his users stay
 acc.revoke(OP); assert not acc.is_operator(OP)

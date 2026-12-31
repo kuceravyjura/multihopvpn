@@ -39,6 +39,15 @@ jobs:
         working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yml -p "$ANSIBLE_COLLECTIONS_PATH" > /dev/null
 
+      - name: Read-only bot release preflight
+        working-directory: ansible
+        run: |
+          umask 077
+          mkdir -p ~/ci-logs
+          log=~/ci-logs/plan-${GITHUB_RUN_ID}-bot.log
+          ansible-playbook release-bot.yml -l s3-nl --check --tags bot_preflight > "$log" 2>&1
+          python3 ../scripts/ci-summary.py "Bot read-only preflight" "s3-nl=$log" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check Servers 3 and 1 (full output stays on the runner)
         id: check
         working-directory: ansible
