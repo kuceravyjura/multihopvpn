@@ -30,7 +30,7 @@ import xui_users as X
 
 MARK = "[del] "
 TAG = re.compile(r"\s*#op(\d+)$")
-OWNER_ONLY = {"del", "delyes", "delcancel", "restore"}
+OWNER_ONLY = {"assign", "pick", "give", "del", "delyes", "delcancel", "restore"}
 PROVISION_TTL = 600
 
 
@@ -94,6 +94,7 @@ class UsersUI:
     def __init__(self, tg, send_file, chat, panels, role="owner", owner=None, access=None):
         self.tg, self.send_file, self.chat, self.panels = tg, send_file, str(chat), panels   # panels: key -> X.Panel
         self.role, self.owner, self.access = role, str(owner or chat), access
+        self.assignment = None
         self.state = {}
         self.delete_prompt = None
         self.sub_prompt = None
@@ -191,6 +192,7 @@ class UsersUI:
 
     # --- entry points ----------------------------------------------------------------------
     def menu(self):
+        self.assignment = None
         self.delete_prompt = None
         self.sub_prompt = None
         self.state.pop(self.chat, None)
@@ -245,10 +247,67 @@ class UsersUI:
             return False
         return True
 
+    def assign(self, cmd, args):
+        """Bind one owner confirmation to a profile snapshot and a specific operator."""
+        prompt, self.assignment = self.assignment, None
+        expired = "Назначение отменено. Откройте карточку клиента заново."
+        if not self.access or not self.access.available:
+            return self.say("Список администраторов недоступен.")
+        if cmd == "assign":
+            self.delete_prompt = self.sub_prompt = None
+            self.state.pop(self.chat, None)
+            key, uid = args[0], int(args[1])
+            user = self.user(key, uid)
+            if user["marked"] or access_mismatch(user):
+                return self.say(expired)
+            choices = {"pick:" + secrets.token_hex(8): op for op in [None, *self.access.operators]
+                       if op != user["op"]}
+            if not choices:
+                return self.say("Нет других администраторов.")
+            self.assignment = (key, uid, deletion_scope(user), time.monotonic() + 120, choices)
+
+            def label(op):
+                return f"{self.access.name(op)} · {op}" if op else "Владелец"
+
+            rows = [[(label(op), token)] for token, op in choices.items()]
+            return self.say(f"Кому передать профиль «{h(user['name'])}» на {h(self.panels[key].title)}?",
+                            rows + [[("Отмена", f"u:{key}:{uid}")]])
+        if not prompt or len(args) != 1 or time.monotonic() >= prompt[3]:
+            return self.say(expired)
+        key, uid, scope, deadline, choices = prompt
+        choice = cmd + ":" + args[0]
+        if choice not in choices:
+            return self.say(expired)
+        op = choices[choice]
+        user = self.user(key, uid)
+        if (deletion_scope(user) != scope or user["marked"] or access_mismatch(user)
+                or (op and not self.access.is_operator(op))):
+            return self.say(expired)
+        card = f"u:{key}:{uid}"
+        target = f"{h(self.access.name(op))} · {op}" if op else "Владелец"
+        profile = f"{h(user['name'])} · {h(self.panels[key].title)}"
+        if cmd == "pick":
+            token = secrets.token_hex(8)
+            self.assignment = (key, uid, scope, deadline, {"give:" + token: op})
+            return self.say(f"{profile} → {target}\nПолучатель сможет просматривать конфиги и управлять "
+                            "всеми устройствами профиля. Уже выданные ключи останутся действительными.",
+                            [[("Подтвердить передачу", "give:" + token), ("Отмена", card)]])
+        remark = make(user["name"], op)
+        if parse(remark) != (user["name"], op, False):
+            return self.say(expired)
+        try:
+            self.panels[key].assign_profile(uid, user, remark)
+        except X.PANEL_ERRORS:
+            return self.say("Не удалось подтвердить передачу. Проверьте карточку клиента.", [[("Открыть", card)]])
+        return self.say(f"Профиль передан: {profile} → {target}", [[("Открыть", card)]])
+
     def on_callback(self, data):
         cmd, *a = data.split(":")
         if cmd in OWNER_ONLY and not self.is_owner:
             return self.menu()
+        if cmd in ("assign", "pick", "give"):
+            return self.assign(cmd, a)
+        self.assignment = None
         if cmd == "menu":
             return self.menu()
         if cmd == "checkhelp" and self.is_owner:
@@ -340,12 +399,12 @@ class UsersUI:
                 return self.say(head, repair +
                                 [[("Проверить перед удалением", f"del:{key}:{iid}"), ("↩️ Восстановить", f"restore:{key}:{iid}")],
                                  [("« Пользователи", "users")]])
+            transfer = [[("Назначить администратора", f"assign:{key}:{iid}")]] if self.is_owner and not mismatch else []
             last = ("🗑 Удалить", f"del:{key}:{iid}") if self.is_owner else ("🏷 Пометить на удаление", f"mark:{key}:{iid}")
             if p.direct_only:
                 return self.say(head, [[("Повторно отправить VLESS и QR", f"vl:{key}:{iid}")],
                                        [("Отключить" if u["enable"] else "Включить",
-                                         f"{'dis' if u['enable'] else 'ena'}:{key}:{iid}"), last],
-                                       [("« Пользователи", "users")]])
+                                         f"{'dis' if u['enable'] else 'ena'}:{key}:{iid}"), last]] + transfer + [[("« Пользователи", "users")]])
             if not p.accepting:
                 head += "\nНа этом сервере действуют только существующие профили. Добавить профиль или устройство нельзя."
             vrow = [[("🔗 VLESS", f"vl:{key}:{iid}")]] if p.vless_tags and (p.accepting or u.get("vless")) else []
@@ -354,7 +413,7 @@ class UsersUI:
             enable = ("▶️ Включить", f"ena:{key}:{iid}")
             disable = ("⏸ Отключить", f"dis:{key}:{iid}")
             actions = [[enable, disable], [last]] if mismatch else [[disable if u["enable"] else enable, last]]
-            return self.say(head, [devices] + vrow + actions + [[("« Пользователи", "users")]])
+            return self.say(head, [devices] + vrow + actions + transfer + [[("« Пользователи", "users")]])
         if cmd == "vl":
             key, iid = a[0], int(a[1])
             u = self.user(key, iid)   # ownership checked against the panel: a forged button stops here

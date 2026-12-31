@@ -53,12 +53,19 @@ Who an operator is and why: [ADR 0010](../adr/0010-users-from-telegram.md#extens
 | `/operators` | operators (🚫 Revoke) and waiting requests (✅ / ❌) |
 
 What the operator gets after `/menu`: ➕ New user · 👥 My users · 📊 Stats, for **his** users
-only; per user 📱 Add device · 🔁 Send config · 🔗 VLESS · ⏸ / ▶️ · 🏷 Mark for deletion. You get a message
+only, including profiles assigned by the owner; per user 📱 Add device · 🔁 Send config · 🔗 VLESS · ⏸ / ▶️ · 🏷 Mark for deletion. You get a message
 for each of his actions. A marked user is disabled at once; you answer the message (or open it in
 👥 Users) with ✅ Confirm delete or ↩️ Restore.
 
 In the 3x-ui panel, his users show as `Name #op<his chat id>`, marked ones as `[del] Name #op…`.
 Keep those tags when you edit a remark by hand, or the bot stops treating the user as his.
+
+To transfer an existing profile, the owner opens **Клиенты → profile → Назначить администратора**.
+Check the server and recipient, then confirm within two minutes. Choose **Владелец** to take
+the profile back. A WireGuard profile includes its devices and linked VLESS subscription.
+A standalone VLESS transfer covers just that client. The previous operator loses access through
+the bot, but copies of credentials remain usable. Rotate them separately if required.
+If confirmation times out, reopen the profile and check the assignment before retrying.
 
 Revoking an operator keeps his users (they are yours from then on, still tagged). A leaked invite
 link is harmless once used or expired, and an unexpected request is simply ❌.

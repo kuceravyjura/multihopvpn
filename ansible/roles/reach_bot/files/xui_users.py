@@ -211,6 +211,18 @@ class Panel:
             return self._write_verified(path, body, verify)
         return self._call(path, body)
 
+    def assign_profile(self, uid, expected, remark):
+        ib = self.get(uid)
+        if (ib["remark"], ib.get("tag", ""), ib["port"]) != (expected["remark"], expected["tag"], expected["port"]):
+            raise RuntimeError("Profile changed")
+
+        def verify():
+            current = self.get(uid)
+            if current["remark"] == remark and js(current["settings"]) == js(ib["settings"]):
+                return True
+
+        self._update(ib, remark=remark, verify=verify)
+
     def add_device(self, inbound_id, device, request_id=None):
         self._require_wireguard_onboarding()
         ib = self.get(inbound_id)
@@ -543,6 +555,22 @@ class DirectPanel(Panel):
         if len(matches) != 1:
             raise RuntimeError("Direct VLESS user unavailable")
         return matches[0]
+
+    def assign_profile(self, uid, expected, remark):
+        rows = self.inbounds()
+        user = self._direct_user(uid, rows)
+        self._check_client_scope(rows, user["vless"])
+        client = user["vless"]["client"]
+        if client != expected["vless"]["client"]:
+            raise RuntimeError("Profile changed")
+        updated = {**client, "comment": self.prefix + remark}
+
+        def verify():
+            current = self._direct_user(uid)
+            if current["remark"] == remark and current["vless"]["client"]["id"] == client["id"]:
+                return True
+
+        self._write_verified(f"/clients/update/{client['email']}", updated, verify)
 
     def create_direct(self, remark, request_id=None):
         if not self.accepting:

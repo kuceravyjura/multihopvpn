@@ -104,6 +104,67 @@ class ProvisionTests(unittest.TestCase):
                          "100" if owner else "200", self.panels, role="owner" if owner else "operator",
                          owner="100", access=self.access)
 
+    def test_transfer_profiles(self):
+        self.access.operators = {"200": {"name": "Operator"}}
+        owner = self.screen(True)
+        for p in (self.s1, self.s3):
+            uid = p.create_direct("Anna") if p.direct_only else p.create_user("Anna")[0]["id"]
+            card = f"u:{p.key}:{uid}"
+            before = deepcopy(p._call.rows)
+            for target in ("200", "owner"):
+                owner.on_callback(card)
+                owner.on_callback(self.button("assign:"))
+                owner.on_callback(self.button("pick:"))
+                confirm = self.button("give:")
+                self.ui.on_callback(confirm)
+                writes = len(p._call.calls)
+                owner.on_callback(confirm)
+                owner.on_callback(confirm)
+                self.assertEqual(len(p._call.calls), writes + 1)
+                self.assertEqual(bool(self.ui.users(p.key)), target == "200")
+            self.assertEqual(p._call.rows, before)
+
+    def test_move_existing_operator_with_linked_vless(self):
+        self.access.operators = {"200": {}, "300": {}}
+        owner = self.screen(True)
+        new = self.screen()
+        new.chat = "300"
+        uid = self.legacy_s2_user(vless=True)["id"]
+        before = deepcopy(self.s2._call.rows)
+        before[uid]["remark"] = "Anna #op300"
+        self.s2._call.lose_response = f"/inbounds/update/{uid}"
+        owner.on_callback(f"assign:s2:{uid}")
+        options = json.loads(self.messages[-1]["reply_markup"])["inline_keyboard"]
+        owner.on_callback(next(b["callback_data"] for row in options for b in row if "300" in b["text"]))
+        owner.on_callback(self.button("give:"))
+        self.assertEqual(self.s2._call.rows, before)
+        self.assertEqual(new.user("s2", uid)["op"], "300")
+        with self.assertRaises(RuntimeError):
+            self.ui.on_callback(f"dis:s2:{uid}")
+        self.assertTrue(new.user("s2", uid)["enable"])
+
+    def test_transfer_stale(self):
+        self.access.operators = {"200": {"name": "Operator"}}
+        owner = self.screen(True)
+        uid = self.s3.create_direct("Anna")
+        for failure in ("revoke", "change", "cancel", "expired"):
+            self.access.is_operator.return_value = True
+            owner.on_callback(f"assign:s3:{uid}")
+            owner.on_callback(self.button("pick:"))
+            confirm = self.button("give:")
+            self.access.is_operator.return_value = failure != "revoke"
+            if failure == "change":
+                self.s3.set_enable(uid, False)
+            if failure == "expired":
+                with patch.object(B.time, "monotonic", return_value=float("inf")):
+                    owner.on_callback(confirm)
+                self.assertIsNone(owner.user("s3", uid)["op"])
+            if failure == "cancel":
+                owner.on_callback("users")
+            writes = len(self.s3._call.calls)
+            owner.on_callback(confirm)
+            self.assertEqual(len(self.s3._call.calls), writes)
+
     def legacy_s2_user(self, vless=False):
         legacy = panel()
         legacy._call = self.s2._call
