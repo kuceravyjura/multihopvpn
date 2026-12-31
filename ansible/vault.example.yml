@@ -39,6 +39,8 @@ vault_telegram_chat_id: 0
 # The bot's user management (ADR 0010): 3x-ui API tokens (scope node-sync), one per panel.
 vault_xui_token_s1: ""
 vault_xui_token_s2: ""
+vault_xui_token_s3: ""
+vault_s3_domain: "direct.example.org"
 
 # ntfy topic for the watcher (watcher_enabled): a long random string; anyone who knows it can read.
 vault_ntfy_topic: "TODO"

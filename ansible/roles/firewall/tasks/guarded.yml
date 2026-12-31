@@ -1,0 +1,169 @@
+---
+- name: Require both rollback timers for the guarded firewall
+  ansible.builtin.assert:
+    that:
+      - firewall_rollback_seconds | int > 0
+      - firewall_deadman_minutes | int > 0
+    quiet: true
+
+# The dry template comparison must not write the boot file before rollback is armed.
+- name: Check whether the Homelab table is loaded
+  ansible.builtin.command: /usr/sbin/nft list table inet homelab
+  register: _firewall_table
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check current boot rules
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/sbin/nft -c -f %s
+  check_mode: true
+  register: _firewall_conf
+
+- name: Check nftables boot enablement
+  ansible.builtin.command: systemctl is-enabled nftables.service  # noqa: command-instead-of-module
+  register: _firewall_enabled
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Decide whether rule transaction is required
+  ansible.builtin.set_fact:
+    _firewall_reload: >-
+      {{ (_firewall_conf is changed) or (_firewall_table.rc != 0) or
+         (_firewall_enabled.stdout != 'enabled') or (firewall_deadman_force | bool) }}
+
+- name: Create nftables drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Debian's unit runs "nft flush ruleset" on stop, which would also wipe Docker's tables.
+- name: Make stopping nftables remove only the homelab table
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/10-homelab.conf
+    content: |
+      # Managed by Ansible (role: firewall)
+      [Service]
+      ExecStop=
+      ExecStop=-/usr/sbin/nft delete table inet homelab
+    owner: root
+    group: root
+    mode: "0644"
+  register: _firewall_unit
+
+- name: Reload changed nftables unit
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: _firewall_unit is changed and not ansible_check_mode
+
+- name: Prepare and apply a guarded firewall transaction
+  when: _firewall_reload | bool and not ansible_check_mode
+  block:
+    - name: Refuse to replace active rollback timers
+      ansible.builtin.command: "systemctl is-active {{ item }}"  # noqa: command-instead-of-module
+      register: _fw_timer
+      changed_when: false
+      failed_when: _fw_timer.stdout == 'active'
+      loop: [homelab-fw-rollback.timer, homelab-fw-deadman.timer]
+
+    - name: Create private firewall transaction directory
+      ansible.builtin.file:
+        path: /var/lib/homelab-firewall
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Render candidate away from the boot path
+      ansible.builtin.template:
+        src: nftables.conf.j2
+        dest: /var/lib/homelab-firewall/candidate.nft
+        owner: root
+        group: root
+        mode: "0600"
+        validate: /usr/sbin/nft -c -f %s
+
+    - name: Install host-local previous rules restore helper
+      ansible.builtin.copy:
+        src: homelab-fw-transaction.sh
+        dest: /usr/local/sbin/homelab-fw-transaction
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install persistent dead-man restore service and timer
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        content: "{{ item.content }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - name: homelab-fw-deadman.service
+          content: |
+            [Unit]
+            Description=Restore previous Homelab firewall rules
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/local/sbin/homelab-fw-transaction restore
+        - name: homelab-fw-deadman.timer
+          content: |
+            [Unit]
+            Description=Restore previous Homelab firewall unless confirmed
+            [Timer]
+            OnActiveSec={{ firewall_deadman_minutes | int }}min
+            AccuracySec=10s
+            [Install]
+            WantedBy=timers.target
+      when: firewall_deadman_minutes | int > 0
+
+    - name: Install explicit confirmation command
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/homelab-fw-disarm
+        content: |
+          #!/bin/sh
+          exec /usr/local/sbin/homelab-fw-transaction disarm
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Reload systemd units
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Snapshot and apply under host-local rollback lock
+      ansible.builtin.command:
+        argv:
+          - /usr/local/sbin/homelab-fw-transaction
+          - apply
+          - "{{ firewall_rollback_seconds | int }}"
+          - "{{ firewall_deadman_minutes | int }}"
+      changed_when: true
+
+    - name: Drop the current SSH connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Prove a fresh SSH connection still works
+      ansible.builtin.wait_for_connection:
+        timeout: 30
+
+    - name: Confirm fresh SSH without disarming independent long timer
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/homelab-fw-transaction, confirm-ssh]
+      changed_when: true
+
+    - name: Remind how to commit verified rules
+      ansible.builtin.debug:
+        msg: >-
+          Previous firewall will be restored in {{ firewall_deadman_minutes }} minutes unless confirmed.
+          After independent checks, run sudo homelab-fw-disarm over management SSH.
+      when: firewall_deadman_minutes | int > 0

@@ -1,6 +1,6 @@
 ---
 # Local synthetic inventory only: does not contact a panel or production hosts.
-- name: Verify independent release B panel selection
+- name: Verify staged panel selection for the Telegram bot
   hosts: localhost
   connection: local
   gather_facts: false
@@ -29,16 +29,44 @@
         - {name: fixture-s1, key: s1, accepting: true}
         - {name: fixture-s2, key: s2, accepting: false}
 
+    - name: Load the S3 policy without contacting the host
+      ansible.builtin.include_vars:
+        file: inventories/home/host_vars/s3-nl.yml
+        name: s3_policy
+
+    - name: Check the default S3 exposure and enrollment gates
+      ansible.builtin.assert:
+        that:
+          - not s3_policy.s3_direct_public
+          - not s3_policy.reach_bot_s3_accept_new
+          - s3_policy.bot_profiles == 'vless'
+          - not s3_policy.bot_accept_new
+          - not s3_policy.reach_bot_direct_panel_enabled
+          - s3_policy.firewall_restore_previous
+          - s3_policy.firewall_public_tcp == [80, 443, 1111]
+      vars:
+        s3_direct_public: "{{ s3_policy.s3_direct_public }}"
+
+    - name: Check that the network step opens only the direct port
+      ansible.builtin.assert:
+        that:
+          - s3_policy.firewall_public_tcp == [80, 443, 1111, 8443]
+          - not s3_policy.bot_accept_new
+      vars:
+        s3_direct_public: true
+
     - name: Add synthetic direct panel
       ansible.builtin.add_host:
         name: fixture-s3
         groups: cycle_fixture_panels
         bot_key: s3
-        bot_profiles: vless
-        bot_accept_new: false
-        firewall_public_tcp: [8443]
+        bot_profiles: "{{ s3_policy.bot_profiles }}"
+        bot_accept_new: "{{ s3_policy.bot_accept_new }}"
+        firewall_public_tcp: "{{ s3_policy.firewall_public_tcp }}"
         xui_inbounds:
           - {kind: vless-reality-tcp, port: 8443, tag: fixture-direct}
+      vars:
+        s3_direct_public: true
 
     - name: Discover B panels without S3 token or direct capability
       ansible.builtin.include_role:
@@ -68,4 +96,25 @@
           - _bot_hosts | map(attribute='key') | sort == ['s1', 's2', 's3']
           - (_bot_hosts | selectattr('key', 'equalto', 's3') | first).direct_only
           - not (_bot_hosts | selectattr('key', 'equalto', 's3') | first).accepting
+        quiet: true
+
+    - name: Simulate enrollment after the traffic check
+      ansible.builtin.add_host:
+        name: fixture-s3
+        bot_accept_new: "{{ s3_policy.bot_accept_new }}"
+      vars:
+        reach_bot_s3_accept_new: true
+
+    - name: Discover the approved panels
+      ansible.builtin.include_role:
+        name: reach_bot
+        tasks_from: discover.yml
+      vars:
+        reach_bot_direct_panel_enabled: true
+        vault_xui_token_s3: synthetic-s3
+
+    - name: Only S1 and S3 can issue new profiles
+      ansible.builtin.assert:
+        that:
+          - _bot_hosts | selectattr('accepting') | map(attribute='key') | sort == ['s1', 's3']
         quiet: true

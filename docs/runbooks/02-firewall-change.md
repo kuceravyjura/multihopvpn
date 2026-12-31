@@ -1,5 +1,9 @@
 # Runbook 02: firewall changes
 
+On hosts with `firewall_restore_previous: true` (Server 3), timeout restores the saved
+Homelab table, boot rules and service enablement. The unlock behavior below applies to
+the other hosts. See [Server 3 checks](13-users-from-telegram.md#direct-profiles-on-server-3).
+
 **How the role protects you:** before loading new rules it starts a systemd timer that deletes the
 `inet homelab` table after 120 seconds. Ansible then drops its SSH connection and opens a fresh one.
 Only if that succeeds does it cancel the timer. If the new rules lock SSH out, the rules remove

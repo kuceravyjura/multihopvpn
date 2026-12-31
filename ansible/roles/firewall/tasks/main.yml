@@ -1,7 +1,12 @@
 ---
 - name: Apply the firewall
-  ansible.builtin.include_tasks: apply.yml
   when: firewall_enabled
+  block:
+    - name: Check ports and management access
+      ansible.builtin.include_tasks: preflight.yml
+
+    - name: Apply rules with the host rollback policy
+      ansible.builtin.include_tasks: "{{ 'guarded.yml' if firewall_restore_previous | bool else 'apply.yml' }}"
 
 - name: Report that the firewall is off for this host
   ansible.builtin.debug:
