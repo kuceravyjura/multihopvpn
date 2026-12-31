@@ -19,14 +19,14 @@ zram_size_mb: 256
 firewall_enabled: true
 firewall_ssh_public: false         # SSH over wg-mgmt only (true on the first runs, see above)
 # Open the existing direct listener first. Enable enrollment only after a client traffic test.
-s3_direct_public: false
+s3_direct_public: true
 firewall_restore_previous: true
 firewall_public_tcp: "{{ [80, 443, 1111] + ([8443] if s3_direct_public | bool else []) }}"
 
 bot_title: "Сервер 3 · Нидерланды"
 bot_profiles: vless
-reach_bot_direct_panel_enabled: false
-reach_bot_s3_accept_new: false
+reach_bot_direct_panel_enabled: true
+reach_bot_s3_accept_new: true
 bot_accept_new: "{{ reach_bot_s3_accept_new | default(false) | bool }}"
 # AdGuard web UI, 3x-ui panel (xui_panel_port, group xray_exit), and Server 1's management ports
 # through the relay (roadmap 4.7: 19100, 19115, 19116, 19117, 16902; wg-mgmt only).
