@@ -37,7 +37,8 @@
   ansible.builtin.command:
     argv: [sqlite3, -separator, "=", /etc/x-ui/x-ui.db, "select key, value from settings where key in ('webPort','webBasePath');"]
   delegate_to: "{{ item.host }}"
-  loop: "{{ _bot_hosts }}"
+  # Delegation resolves before the role condition on hosts without the bot.
+  loop: "{{ _bot_hosts | default([]) }}"
   no_log: true
   loop_control:
     label: "{{ item.key }}"

@@ -5,12 +5,17 @@
   connection: local
   gather_facts: false
   vars:
+    reach_bot_enabled: false
     reach_bot_panel_group: cycle_fixture_panels
     vault_s1_domain: s1.invalid
     vault_s2_domain: s2.invalid
     vault_s3_domain: s3.invalid
     vault_xui_token_s1: synthetic-s1
     vault_xui_token_s2: synthetic-s2
+  # Match site.yml on a non-bot host before discovery defines any panel facts.
+  roles:
+    - role: reach_bot
+      when: reach_bot_enabled | default(false)
   tasks:
     - name: Add existing synthetic WireGuard panels
       ansible.builtin.add_host:
