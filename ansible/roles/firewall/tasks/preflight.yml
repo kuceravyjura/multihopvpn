@@ -1,0 +1,29 @@
+---
+- name: Check that port lists are filled in
+  ansible.builtin.assert:
+    that:
+      - (firewall_public_tcp + firewall_public_udp + firewall_mgmt_tcp) | map('string') | select('search', 'TODO') | list | length == 0
+      - firewall_no_public_ports or (firewall_public_tcp + firewall_public_udp) | length > 0
+    fail_msg: >-
+      Port lists for {{ inventory_hostname }} are empty or contain TODO. Fill them from `ss -tlnp` /
+      `ss -ulnp`, or set firewall_no_public_ports: true for a host that publishes nothing on purpose.
+    quiet: true
+
+- name: Check that wg-mgmt is up before public SSH is closed
+  ansible.builtin.command: "ip link show {{ wg_mgmt_interface }}"
+  changed_when: false
+  check_mode: false
+  when: not firewall_ssh_public
+
+- name: Check whether ufw is active
+  # Read-only query; the systemd module would fail when ufw isn't installed.
+  ansible.builtin.command: systemctl is-active ufw  # noqa: command-instead-of-module
+  register: _firewall_ufw
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Warn about ufw
+  ansible.builtin.debug:
+    msg: "ufw is active. Both rule sets apply; disable ufw once these rules are confirmed."
+  when: _firewall_ufw.stdout == 'active'

@@ -19,6 +19,7 @@
           - reach_bot_enabled | default(false) | bool
           - vault_xui_token_s1 | default('') | length > 0
           - vault_xui_token_s2 | default('') | length > 0
+          - not (reach_bot_direct_panel_enabled | default(false) | bool) or (s3_direct_public | default(false) | bool)
           - not (reach_bot_direct_panel_enabled | default(false) | bool) or (vault_xui_token_s3 | default('') | length > 0)
           - not (reach_bot_s3_accept_new | default(false) | bool) or reach_bot_direct_panel_enabled | default(false) | bool
         quiet: true
@@ -78,6 +79,23 @@
                 panel = Panel(key, p['title'], p['base'], token, p['endpoint_host'], int(p['port_lo']),
                               int(p['port_hi']), vless_tags=p.get('vless_tags', []), sub_url=p.get('sub_url', ''))
                 panel.wg_users()
+            direct = candidate and sys.argv[2] == '1'
+            if candidate and direct != ('s3' in panels):
+                raise SystemExit('Unexpected S3 panel configuration')
+            if direct:
+                from xui_users import DirectPanel
+                p = panels['s3']
+                accepting = sys.argv[3] == '1'
+                if p.get('direct_only') is not True or p.get('accepting') is not accepting:
+                    raise SystemExit('Incorrect S3 panel mode')
+                token = env.get(b'XUI_TOKEN_S3', b'').decode()
+                if not token.strip():
+                    raise SystemExit('Missing S3 panel token')
+                panel = DirectPanel('s3', p['title'], p['base'], token, p['endpoint_host'],
+                                    int(p['port_lo']), int(p['port_hi']), vless_tags=p['vless_tags'],
+                                    accepting=accepting)
+                if panel._inbound().get('enable') is not True:
+                    raise SystemExit('S3 direct VLESS inbound disabled')
       changed_when: false
       check_mode: false
       no_log: true
@@ -151,7 +169,7 @@
       ansible.builtin.include_role:
         name: reach_bot
 
-    - name: Verify both panel APIs using the rendered candidate before activation
+    - name: Verify required panel APIs using the rendered candidate before activation
       ansible.builtin.command:
         argv:
           - /usr/bin/python3
@@ -159,6 +177,8 @@
           - -c
           - *panel_probe
           - "{{ reach_bot_install_root }}"
+          - "{{ reach_bot_direct_panel_enabled | default(false) | bool | ternary('1', '0') }}"
+          - "{{ reach_bot_s3_accept_new | default(false) | bool | ternary('1', '0') }}"
       changed_when: false
       no_log: true
 

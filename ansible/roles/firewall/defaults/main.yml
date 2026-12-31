@@ -24,10 +24,12 @@ firewall_extra_rules: []
 firewall_no_public_ports: false
 
 firewall_log_drops: false
-# If Ansible cannot reconnect after a change, the new rules are removed after this many seconds.
+# Opt in to restoring the saved table and boot file on timeout.
+firewall_restore_previous: false
+# If Ansible cannot reconnect after a change, the rollback policy runs after this many seconds.
 firewall_rollback_seconds: 120
 
-# Dead-man switch: after any rule change, the firewall unlocks itself after this many minutes
+# Dead-man switch: restore the snapshot (legacy hosts unlock) after this many minutes
 # unless disarmed with `homelab-fw-disarm` (run it over wg-mgmt). Survives reboots. 0 = off.
 firewall_deadman_minutes: 20
 # Arm (and reload) even when the rules didn't change. For tests: -e firewall_deadman_force=true

@@ -8,7 +8,7 @@ In the bot: `/menu`.
 
 | Button | What happens |
 |---|---|
-| ➕ New user | name → server → a new WireGuard inbound for that person; you get `Name-dev1.conf` + QR |
+| New client | Enter a name and choose Server 1 (WireGuard config and QR) or, when enabled, Server 3 (VLESS link and QR). Server 2 serves existing clients only. |
 | 👥 Users | everyone with traffic and number of devices; tap a person |
 | 📱 Add device | one more client in that person's inbound; you get its `.conf` + QR |
 | 🔁 Send config | resend a device's config (asks which device if there are several) |
@@ -22,7 +22,7 @@ WireGuard app (+ → Scan from QR code).
 Nothing restarts: 3x-ui applies these changes live. Tested on staging (2026-11-24): adding and
 removing a device rewrites only that person's inbound; Xray's process stayed the same throughout.
 
-## VLESS links (for users whose VLESS app works)
+## VLESS links for WireGuard users
 
 🔗 VLESS gives the person one VLESS client on every user VLESS inbound of that server, sent as
 direct `vless://` links + QR codes: Server 1 gets two (**TCP**: Reality + Vision; **XHTTP**:
@@ -63,24 +63,43 @@ Keep those tags when you edit a remark by hand, or the bot stops treating the us
 Revoking an operator keeps his users (they are yours from then on, still tagged). A leaked invite
 link is harmless once used or expired, and an unexpected request is simply ❌.
 
-## Setup (done 2026-11-24)
+## Panel credentials
 
-1. Tokens, one per server, scope `node-sync`, straight into the vault:
-   `/usr/local/x-ui/x-ui setting -getApiToken -tokenName homelab-bot -tokenScope node-sync` (on the
-   server, as root; the full path: on some installs `x-ui` alone is the menu script) → `vault_xui_token_s1`, `vault_xui_token_s2`. Plus `vault_s1_domain`.
-2. `firewall_user_udp_range: "20000-29999"` in both servers' host_vars;
-   `ansible-playbook site.yml -l s1-msk --tags firewall`, same for `s2-lt` (disarm after).
-3. `ansible-playbook site.yml -l s2-lt --tags reach_bot`: installs `qrencode`, the modules, and
-   reads each panel's port and secret path from its database at deploy time.
+Use one 3x-ui token per panel, scope `node-sync`. Run
+`/usr/local/x-ui/x-ui setting -getApiToken -tokenName homelab-bot -tokenScope node-sync`
+on the intended host only. Reusing a token name invalidates its previous value. Store the
+result privately in the encrypted vault under `vault_xui_token_s1`, `vault_xui_token_s2`
+or `vault_xui_token_s3`. Retain the Server 2 token for managing existing profiles.
+Coordinate rotations with the guarded bot rollout. A rollback cannot revive a revoked token.
 
-## Rotate a token
+## Direct profiles on Server 3
 
-On the server: the same `-getApiToken -tokenName homelab-bot` command prints a new token and
-invalidates the old one. Put it in the vault, re-run the `reach_bot` tag.
+The bot adds a client to the existing TCP/REALITY inbound on 8443. It uses no WireGuard
+port on this host. Sharing the direct endpoint reveals the relay exit to the recipient
+and observers on the client network. Filtering that address can also disrupt Server 1.
 
-## Undo
+Keep the three switches in `host_vars/s3-nl.yml` off until the corresponding step is approved.
+Record approved values in inventory so a later run keeps them. The ordinary site workflow
+skips the firewall and the bot. Never use a full site run to enable these profiles.
 
-- Remove the panels from the bot: delete `vault_xui_token_s1/_s2`, re-run `--tags reach_bot`.
-- Revoke the tokens in each panel (Settings → API tokens) or rotate them.
-- `firewall_user_udp_range: ""` and re-run `--tags firewall` (users created in the range would
-  stop connecting).
+1. Check the backup and console access. Verify the existing listener, DNS and relay traffic.
+   Issue a dedicated 3x-ui token with scope `node-sync` on Server 3. Store it as
+   `vault_xui_token_s3` in the encrypted vault. Keep token output out of logs.
+2. Set `s3_direct_public` to true. From the Ansible directory preview
+   `ansible-playbook site.yml -l s3-nl --tags firewall --check --diff`. Inspect the diff
+   privately. The only new public port should be TCP 8443. Apply the same command without
+   the preview flags after approval. Check the rollback timer and reconnect over management SSH.
+3. While the timer is armed, use a temporary test client on the existing inbound from an
+   external network. Verify actual data transfer, DNS, expected egress and the Server 1
+   relay probe. Remove only the test client. Confirm with `sudo homelab-fw-disarm` on
+   Server 3 after checks pass. On failure use `sudo homelab-fw-transaction restore`
+   or let the timer restore the previous rules. Verify management, relay and port closure.
+4. Enable `reach_bot_direct_panel_enabled` and, only after the external test passes,
+   `reach_bot_s3_accept_new`. Use the guarded GitHub Actions **bot** operation on Server 3.
+   Verify one poller, existing clients, operator permissions, and new profiles on Servers 1
+   and 3 only. Run **confirm-bot** with the same release ID within 15 minutes on success.
+   Otherwise let the bot revert and check the previous service and operator state.
+
+To pause enrollment, disable only `reach_bot_s3_accept_new` and redeploy the guarded bot.
+Keep the listener and token while clients depend on them. Bot rollback does not undo firewall
+changes or delete accounts. Reconcile inventory after rollback before the next run.
