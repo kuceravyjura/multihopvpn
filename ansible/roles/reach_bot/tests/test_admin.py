@@ -108,7 +108,7 @@ class AdminTest(unittest.TestCase):
                 self.assertEqual("admin:access" in self.callbacks(), chat == OWNER)
                 self.assertIn("admin:subscription", self.callbacks())
                 screen.on_callback("admin:profile")
-                self.assertIn("Все клиенты" if chat == OWNER else "Только созданные вами клиенты", self.sent[-1]["text"])
+                self.assertIn("Все клиенты" if chat == OWNER else "Свои и переданные вам клиенты", self.sent[-1]["text"])
                 screen.on_callback("users")
                 clients = {callback for callback in self.callbacks() if callback.startswith("u:")}
                 expected = {"u:s1:1", "u:s1:2", "u:s1:3"} if chat == OWNER else {f"u:s1:{chats.index(chat) + 1}"}

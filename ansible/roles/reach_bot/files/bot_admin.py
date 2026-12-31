@@ -81,6 +81,7 @@ class AdminUI(UsersUI):
         self.announce = announce
 
     def menu(self):
+        self.assignment = None
         self.delete_prompt = None
         self.sub_prompt = None
         self.state.pop(self.chat, None)
@@ -199,7 +200,7 @@ class AdminUI(UsersUI):
             return self.servers()
         if args == ["profile"]:
             role = "Владелец" if self.is_owner else "Администратор"
-            clients = "Все клиенты" if self.is_owner else "Только созданные вами клиенты"
+            clients = "Все клиенты" if self.is_owner else "Свои и переданные вам клиенты"
             return self.say(f"<b>Профиль администратора</b>\nРоль — {role}\nДоступ к клиентам — {clients}\n"
                             "В разделе «Серверы» доступны проверка состояния, перезагрузка и общий журнал.",
                             [[SERVER_LIST, MENU]])
