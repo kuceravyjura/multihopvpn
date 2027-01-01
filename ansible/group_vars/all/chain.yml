@@ -27,7 +27,9 @@ xui_public_address: "{{ ansible_host }}"
 # (a routing rule and the freedom outbound's finalRules). The entry never accepts a connection
 # from abroad: it only dials out, as for the relay. Empty = off.
 xui_reverse_exit: ""
-xui_reverse_ports: [9100, 9115, 9116, 9117, "{{ xui_panel_port }}"]   # exporters, panel API (bot)
+xui_reverse_ports: >-
+  {{ [9100, 9115, 9116, 9117, xui_panel_port] +
+     ([9228] if inventory_hostname in (bot_reboot_hosts | default([])) else []) }}
 xui_reverse_port_offset: 10000
 # The exit's relay inbound gets one client per entry that uses it: "reverse-<entry>" (a client
 # with Xray's `reverse` field can only carry the tunnel, never normal traffic).

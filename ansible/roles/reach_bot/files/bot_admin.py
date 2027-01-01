@@ -71,6 +71,8 @@ def describe(event, name):
     ]
     if event["uptime"] is not None:
         lines.append(f"Время работы сервера — {duration(event['uptime'])}")
+    if event["target"] == "s3" and event.get("new_boot_observed") and event["status"] in ("verifying", "partial"):
+        lines.append("S3 загрузился. Для подтверждения нужны исправные службы, мониторинг, relay, Direct VLESS и WARP.")
     return "\n".join(lines)
 
 
@@ -202,7 +204,8 @@ class AdminUI(UsersUI):
             role = "Владелец" if self.is_owner else "Администратор"
             clients = "Все клиенты" if self.is_owner else "Свои и переданные вам клиенты"
             return self.say(f"<b>Профиль администратора</b>\nРоль — {role}\nДоступ к клиентам — {clients}\n"
-                            "В разделе «Серверы» доступны проверка состояния, перезагрузка и общий журнал.",
+                            + ("В разделе «Серверы» доступны проверка состояния, перезагрузка и общий журнал."
+                               if self.controller.targets else "Перезагрузка серверов сейчас недоступна."),
                             [[SERVER_LIST, MENU]])
         if args == ["subscription"]:
             return self.say("<b>VPN-подписка</b>\nОткройте клиента и нажмите кнопку VLESS. "

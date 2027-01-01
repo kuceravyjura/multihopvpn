@@ -16,6 +16,9 @@ import xui_users
 with patch.dict(os.environ, BOT_TOKEN="dummy", CHAT_ID="100"), patch("socket.getaddrinfo"), \
         patch("builtins.open", mock_open(read_data="{}")):
     bot = runpy.run_path(str(files / "homelab-reach-bot.py"))
+assert "недоступна" in bot["reboot_notice"]()
+with patch("bot_transport.Transport.enabled", return_value=True):
+    assert "с подтверждением" in bot["reboot_notice"]()
 dispatch = bot["dispatch_callback"]
 screen = Mock()
 query = {"id": "test", "data": "del:s1:1"}

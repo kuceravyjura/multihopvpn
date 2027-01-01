@@ -30,7 +30,7 @@ reach_bot_s3_accept_new: true
 bot_accept_new: "{{ reach_bot_s3_accept_new | default(false) | bool }}"
 # AdGuard web UI, 3x-ui panel (xui_panel_port, group xray_exit), and Server 1's management ports
 # through the relay (roadmap 4.7: 19100, 19115, 19116, 19117, 16902; wg-mgmt only).
-firewall_mgmt_tcp: "{{ [3000, 6903] + xui_reverse_listen_ports }}"
+firewall_mgmt_tcp: "{{ [3000, 6903] + (xui_reverse_listen_ports | reject('equalto', 19228) | list) }}"
 
 # Certificate for the server's own domain (acme.sh, HTTP-01; nginx stops for a few seconds).
 certs_enabled: true

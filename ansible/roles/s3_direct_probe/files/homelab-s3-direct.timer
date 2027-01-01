@@ -1,0 +1,10 @@
+[Unit]
+Description=Check S3 direct VLESS and WARP every 45 seconds
+
+[Timer]
+OnActiveSec=10s
+OnUnitActiveSec=45s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

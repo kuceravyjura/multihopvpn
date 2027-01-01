@@ -268,6 +268,13 @@ def who(user):
     return {"name": name[:40], "username": user.get("username")}
 
 
+def reboot_notice():
+    from bot_transport import Transport
+    if Transport(CFG).enabled():
+        return "Операторам доступна перезагрузка серверов с подтверждением."
+    return "Перезагрузка серверов сейчас недоступна."
+
+
 def operators_screen(access):
     rows, lines = [], []
     for cid, p in access.operators.items():
@@ -284,8 +291,8 @@ def on_access(access, action, cid):
     if action == "ok":
         p = access.approve(cid)
         if p:
-            say(f"✅ <b>{html.escape(p['name'])}</b> теперь может управлять своими клиентами и перезагружать серверы.")
-            say("✅ Доступ открыт. Нажмите /menu для управления профилями и серверами.", chat=cid)
+            say(f"✅ <b>{html.escape(p['name'])}</b> теперь может управлять своими клиентами. {reboot_notice()}")
+            say(f"✅ Доступ открыт. Нажмите /menu для управления профилями. {reboot_notice()}", chat=cid)
         else:
             say("Заявка уже закрыта.")
     elif action == "no":
@@ -339,7 +346,7 @@ def operations_for(access):
 
     controller = Controller(os.path.join(STATE, "reboots.json"), authorized, transport.targets,
                             transport.probe, transport.reboot, cooldown=max(60, int(CFG.get("cooldown", 1800))),
-                            recipients=recipients, notify_one=notify_one)
+                            recipients=recipients, notify_one=notify_one, enabled=transport.enabled)
     return controller, announce
 
 
@@ -402,7 +409,7 @@ def main():
                         screen = ui(chat)
                         if cmd == "/invite":
                             code = access.new_invite()
-                            say(f"Одноразовая ссылка на 24 часа. После одобрения оператор сможет перезагружать серверы.\nhttps://t.me/{me}?start={code}\n\n"
+                            say(f"Одноразовая ссылка на 24 часа. После одобрения оператор сможет управлять своими клиентами. {reboot_notice()}\nhttps://t.me/{me}?start={code}\n\n"
                                 "Передайте ссылку лично. Затем подтвердите заявку."
                                 if me else "Не удалось получить имя бота. Попробуйте позже.")
                         elif cmd == "/operators":

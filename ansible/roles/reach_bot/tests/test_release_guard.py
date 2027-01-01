@@ -62,6 +62,27 @@ class ReleaseGuardTest(unittest.TestCase):
                 path.write_text({1: "new", 2: '{"panels":[{}],"reboot_targets":{}}'}.get(i, "fixture"))
         return candidate
 
+    def test_reboot_permission_tracks_committed_version(self):
+        from bot_transport import Transport
+        transport = Transport({"reboot_release": "test", "reboot_targets": {"s1": {}}})
+        transport.marker = self.root / guard.FILES[7]
+        self.lease.arm("test", 120)
+        candidate = self.candidate()
+        for i in (4, 5):
+            (candidate / guard.FILES[i]).write_text("fixture")
+        (candidate / guard.FILES[2]).write_text('{"panels":[{}],"reboot_targets":{"s1":{}},"reboot_release":"test"}')
+        self.lease.check("test", "activate")
+        self.assertFalse(transport.enabled())
+        self.lease.check("test", "commit")
+        self.assertTrue(transport.enabled())
+        transport.release = "other"
+        self.assertFalse(transport.enabled())
+        transport.release = "test"
+        self.lease.arm("next", 120)
+        self.assertFalse(transport.enabled())
+        self.lease.check("next", "rollback")
+        self.assertTrue(transport.enabled())
+
     def test_commit_prevents_later_rollback(self):
         self.lease.arm("test", 120)
         self.candidate()
