@@ -18,6 +18,7 @@ FILES = (
     "etc/homelab-reach-bot.json", "etc/homelab-reach-bot.env",
     "etc/homelab-reboot.key", "etc/homelab-reboot.hosts",
     "etc/systemd/system/homelab-reach-bot.service",
+    "etc/homelab-reboot.committed",
 )
 UNIT = "homelab-reach-bot.service"
 
@@ -75,6 +76,7 @@ class Lease:
         # Persist the complete snapshot before any deployment writes.
         self.run(["sync", "-f", str(snapshot)])
         atomic_json(self.record, dict(id=ident, deadline=self.clock()+seconds, status="armed", present=present))
+        (self.root / FILES[7]).unlink(missing_ok=True)
 
     def check(self, ident=None, action="expire"):
         record = self.read()
@@ -104,6 +106,8 @@ class Lease:
                 config = json.loads((candidate / FILES[2]).read_text())
                 if not isinstance(config.get("panels"), list) or not config["panels"]:
                     raise ValueError("invalid panel configuration")
+                if 7 in present or (config.get("reboot_targets") and config.get("reboot_release") != record["id"]):
+                    raise ValueError("invalid reboot activation")
                 if bool(config.get("reboot_targets")) != (4 in present):
                     raise ValueError("inconsistent reboot credentials")
                 self.run(["sync", "-f", str(candidate)])
@@ -115,6 +119,11 @@ class Lease:
                 raise ValueError("candidate not activated")
             self.service("is-active", "--quiet", UNIT)
             atomic_json(self.record, {**record, "status": "committed"})
+            # Only the release ID is public. The bot cannot read the rollback directory.
+            if (self.root / FILES[4]).exists():
+                marker = self.root / FILES[7]
+                atomic_json(marker, ident)
+                marker.chmod(0o644)
             return
         if record["status"] == "rollback_failed" and action == "expire":
             return

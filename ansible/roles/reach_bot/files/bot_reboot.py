@@ -93,12 +93,13 @@ def _public(event):
 
 class Controller:
     def __init__(self, path, authorized, targets, probe, reboot, notify=None,
-                 cooldown=1800, timeout=600, clock=time.time, *, recipients=None, notify_one=None):
+                 cooldown=1800, timeout=600, clock=time.time, *, recipients=None, notify_one=None, enabled=None):
         if (recipients is None) != (notify_one is None):
             raise ValueError("Configure both recipients and notify_one")
         self.path = Path(path)
         self.authorized = authorized
-        self.targets = TARGETS.intersection(targets)
+        self._targets = TARGETS.intersection(targets)
+        self.enabled = enabled
         self.probe = probe
         self.reboot = reboot
         self.notify = notify
@@ -157,6 +158,10 @@ class Controller:
                 except OSError:
                     LOG.warning("Cannot remove temporary reboot journal")
         self._events = events
+
+    @property
+    def targets(self):
+        return self._targets if self.enabled is None or self.enabled() else frozenset()
 
     def _can_reboot(self, chat):
         try:
@@ -280,7 +285,7 @@ class Controller:
             }
             self._save([*self._events, event])
 
-            authorized = self._can_reboot(chat)
+            authorized = target in self.targets and self._can_reboot(chat)
             if authorized:
                 try:
                     result = self.reboot(target)

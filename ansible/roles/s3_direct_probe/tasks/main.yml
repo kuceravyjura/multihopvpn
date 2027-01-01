@@ -1,0 +1,161 @@
+---
+- name: Limit the direct probe to the production entry host
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 's1-msk'
+      - inventory_hostname in groups['xray_entry']
+    quiet: true
+
+- name: Enable the dedicated S3 client
+  when: s3_direct_probe_enabled | bool
+  block:
+    - name: Validate the dedicated VLESS identity and REALITY parameters
+      ansible.builtin.assert:
+        that:
+          - vault_s3_public_ip is match('^[0-9]+([.][0-9]+){3}$')
+          - vault_s3_direct_probe.uuid is match('^[A-Fa-f0-9]{8}(-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}$')
+          - vault_s3_direct_probe.public_key is match('^[A-Za-z0-9_-]{43}$')
+          - vault_s3_direct_probe.short_id is match('^([A-Fa-f0-9]{2}){1,8}$')
+          - vault_s3_direct_probe.server_name is match('^[A-Za-z0-9.-]+$')
+        quiet: true
+      no_log: true
+
+    - name: Read the installed node exporter's textfile default
+      ansible.builtin.command: /usr/bin/prometheus-node-exporter --help
+      register: s3_direct_probe_exporter
+      changed_when: false
+      check_mode: false
+      failed_when: s3_direct_probe_exporter.rc != 0 and not ansible_check_mode
+
+    - name: Require the Debian textfile directory
+      ansible.builtin.assert:
+        that:
+          - "'--collector.textfile.directory' in _help"
+          - "'/var/lib/prometheus/node-exporter' in _help"
+        quiet: true
+      vars:
+        _help: "{{ s3_direct_probe_exporter.stdout ~ s3_direct_probe_exporter.stderr }}"
+      when: s3_direct_probe_exporter.rc == 0
+
+    - name: Install curl for the HTTPS check
+      ansible.builtin.apt:
+        name: curl
+        state: present
+        install_recommends: false
+
+    - name: Create an unprivileged probe account
+      ansible.builtin.user:
+        name: homelab-s3-direct
+        system: true
+        create_home: false
+        home: /nonexistent
+        shell: /usr/sbin/nologin
+        password_lock: true
+
+    - name: Install the direct probe
+      ansible.builtin.copy:
+        src: probe.py
+        dest: /usr/local/sbin/homelab-s3-direct
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Keep client credentials readable only by systemd
+      ansible.builtin.copy:
+        content: "{{ _client | to_nice_json }}\n"
+        dest: /etc/homelab-s3-direct.json
+        owner: root
+        group: root
+        mode: "0600"
+      vars:
+        _client:
+          address: "{{ vault_s3_public_ip }}"
+          uuid: "{{ vault_s3_direct_probe.uuid }}"
+          public_key: "{{ vault_s3_direct_probe.public_key }}"
+          short_id: "{{ vault_s3_direct_probe.short_id }}"
+          server_name: "{{ vault_s3_direct_probe.server_name }}"
+          fingerprint: "{{ vault_s3_direct_probe.fingerprint | default('chrome') }}"
+          spider_x: "{{ vault_s3_direct_probe.spider_x | default('/') }}"
+      no_log: true
+
+    - name: Install the oneshot and timer
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - homelab-s3-direct.service
+        - homelab-s3-direct.timer
+      register: s3_direct_probe_units
+
+    - name: Create the probe state directory
+      ansible.builtin.file:
+        path: /var/lib/homelab-s3-direct
+        state: directory
+        owner: homelab-s3-direct
+        mode: "0755"
+      when: not ansible_check_mode
+
+    - name: Initialize metrics until the first check completes
+      ansible.builtin.copy:
+        dest: /var/lib/homelab-s3-direct/direct.prom
+        content: |
+          homelab_s3_direct_success 0
+          homelab_s3_warp_success 0
+          homelab_s3_direct_timestamp_seconds 0
+        force: false
+        mode: "0644"
+      when: not ansible_check_mode
+
+    - name: Publish metrics without granting write access to the shared collector directory
+      ansible.builtin.file:
+        src: /var/lib/homelab-s3-direct/direct.prom
+        dest: /var/lib/prometheus/node-exporter/homelab-s3-direct.prom
+        state: link
+      when: not ansible_check_mode
+
+    - name: Start the direct probe timer
+      ansible.builtin.systemd_service:
+        name: homelab-s3-direct.timer
+        enabled: true
+        state: "{{ 'restarted' if s3_direct_probe_units.changed else 'started' }}"
+        daemon_reload: true
+      when: not ansible_check_mode
+
+- name: Remove a disabled direct probe
+  when: not (s3_direct_probe_enabled | bool)
+  block:
+    - name: Check for the installed timer
+      ansible.builtin.stat:
+        path: /etc/systemd/system/homelab-s3-direct.timer
+      register: s3_direct_probe_timer
+
+    - name: Stop the timer and any running probe
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: "{{ false if item.endswith('.timer') else omit }}"
+      loop:
+        - homelab-s3-direct.timer
+        - homelab-s3-direct.service
+      when: s3_direct_probe_timer.stat.exists
+
+    - name: Remove metrics, credentials and units
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/lib/prometheus/node-exporter/homelab-s3-direct.prom
+        - /var/lib/homelab-s3-direct
+        - /etc/homelab-s3-direct.json
+        - /usr/local/sbin/homelab-s3-direct
+        - /etc/systemd/system/homelab-s3-direct.timer
+        - /etc/systemd/system/homelab-s3-direct.service
+      register: s3_direct_probe_removed
+
+    - name: Reload systemd after removing units
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: s3_direct_probe_removed.changed and not ansible_check_mode

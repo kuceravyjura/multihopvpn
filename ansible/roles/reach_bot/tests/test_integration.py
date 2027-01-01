@@ -58,7 +58,7 @@ class BotCycle(unittest.TestCase):
             return {"result": {"username": "fixture"}}
 
         with patch.dict(self.main.__globals__, tg=tg), patch("threading.Thread.start"), \
-                patch.object(Transport, "probe", side_effect=probe), \
+                patch.object(Transport, "enabled", return_value=True), patch.object(Transport, "probe", side_effect=probe), \
                 patch.object(Transport, "reboot", side_effect=reboot) as command, \
                 patch("time.sleep", side_effect=AssertionError("unexpected loop error")), self.assertRaises(EndOfPoll):
             self.main()

@@ -93,6 +93,7 @@
     dest: "{{ reach_bot_install_root }}/etc/homelab-reach-bot.json"
     content: |
       {{ {'agents': reach_bot_agents, 'entry': reach_bot_entry, 'reference': reach_bot_reference,
+          'reboot_release': (release_id | default('')) if _reboot_routes else '',
           'reboot_targets': _reboot_routes, 'cooldown': reach_bot_reboot_cooldown | int,
           'prometheus': reach_bot_prometheus, 'panels': _bot_panels | default([])} | to_nice_json }}
     owner: root

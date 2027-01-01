@@ -20,12 +20,12 @@
     - name: Require a deliberate guarded activation
       ansible.builtin.assert:
         that:
-          - release_apply | default(false) | bool
-          - release_id is defined
+          - ansible_check_mode or (release_apply | default(false) | bool and release_id is defined and reach_bot_install_root | length > 0)
           - bot_reboot_hosts | default([]) | sort == ['s1-msk', 's2-lt', 's3-nl']
         quiet: true
 
     - name: Confirm the matching host-local lease is armed and unexpired
+      when: not ansible_check_mode
       ansible.builtin.command:
         argv: [/usr/bin/python3, /usr/local/sbin/homelab-bot-release, verify, "{{ release_id }}"]
       changed_when: false

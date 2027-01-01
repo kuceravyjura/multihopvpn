@@ -1,0 +1,41 @@
+#!/usr/bin/python3 -I
+"""No arguments from the remote caller enter a command."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+target = "{{ inventory_hostname.split('-')[0] }}"
+command = os.environ.get("SSH_ORIGINAL_COMMAND")
+if command == "reboot":
+    sys.exit(subprocess.call(["/usr/bin/sudo", "-n", "/usr/bin/systemctl", "reboot"]))
+if command != "status":
+    sys.exit(64)
+
+units = ["x-ui.service", "homelab-reach.service", "homelab-backup.timer", "wg-quick@wg-mgmt.service"]
+units += {
+    "s1": ["nginx.service"],
+    "s2": ["nginx.service", "AdGuardHome.service", "homelab-watcher.timer"],
+    "s3": ["AdGuardHome.service", "nginx.service", "prometheus.service", "prometheus-alertmanager.service",
+           "homelab-reach-bot.service"],
+}[target]
+states = subprocess.run(["/usr/bin/systemctl", "is-active", *units], capture_output=True, text=True, timeout=4)
+# The panel can stay active even if its Xray process failed to start.
+panel = subprocess.check_output(["/usr/bin/systemctl", "show", "-p", "MainPID", "--value", "x-ui.service"],
+                                text=True, timeout=2).strip()
+xray = panel.isdecimal() and int(panel) > 1 and subprocess.run(
+    ["/usr/bin/pgrep", "-P", panel, "-f", r"^(/usr/local/x-ui/|\./)?bin/xray-linux-"],
+    capture_output=True, timeout=2).returncode == 0
+# Read kernel listener state locally. Never connect to a user's VPN or send a Telegram message.
+required = {"s1": {8443, 11139}, "s2": {8443}, "s3": {1111, 8443}}[target]
+listening = set()
+for table in (Path("/proc/net/tcp"), Path("/proc/net/tcp6")):
+    if table.exists():
+        for row in table.read_text().splitlines()[1:]:
+            fields = row.split()
+            if fields[3] == "0A" and fields[1].split(":")[0].strip("0") == "":
+                listening.add(int(fields[1].split(":")[1], 16))
+print(json.dumps(dict(target=target, boot_id=Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+                      uptime=int(float(Path("/proc/uptime").read_text().split()[0])),
+                      healthy=states.stdout.split() == ["active"] * len(units) and xray and required <= listening)))

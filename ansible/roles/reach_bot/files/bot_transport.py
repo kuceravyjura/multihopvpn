@@ -2,6 +2,7 @@
 import ipaddress
 import json
 import os
+from pathlib import Path
 import subprocess
 import time
 import urllib.request
@@ -11,6 +12,8 @@ import uuid
 class Transport:
     def __init__(self, config):
         self.targets = config.get("reboot_targets", {})
+        self.release = config.get("reboot_release")
+        self.marker = Path("/etc/homelab-reboot.committed")
         self.prom = config.get("prometheus", "").rstrip("/")
         self.credentials = os.environ.get("CREDENTIALS_DIRECTORY", "")
 
@@ -31,7 +34,17 @@ class Transport:
         ], timeout=9, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
            text=True, check=False)
 
+    def enabled(self):
+        try:
+            return bool(self.targets and self.release and json.loads(self.marker.read_text()) == self.release)
+        except (OSError, ValueError):
+            return False
+
     def reboot(self, target):
+        if target not in self.targets:
+            raise ValueError("Unknown target")
+        if not self.enabled():
+            return False
         try:
             result = self._run(target, "reboot")
         except subprocess.TimeoutExpired:
@@ -52,6 +65,19 @@ class Transport:
         return (len(samples) == len(stamps) == 1 and samples[0]["value"][1] == "1"
                 and max(since, now - 120) <= float(stamps[0]["value"][1]) <= now + 5)
 
+    def direct_ready(self, since, now):
+        import bot_health
+        # A scrape after boot can still contain a file written before boot.
+        rows = bot_health.query(
+            self.prom, '{job="node",host="s1-msk",'
+            '__name__=~"homelab_s3_(direct_success|warp_success|direct_timestamp_seconds)"}')
+        if len(rows) != 3 or len({r["metric"]["instance"] for r in rows}) != 1:
+            return False
+        values = {r["metric"]["__name__"]: float(r["value"][1]) for r in rows}
+        return (values.get("homelab_s3_direct_success") == 1
+                and values.get("homelab_s3_warp_success") == 1
+                and max(since + 5, now - 120) < values.get("homelab_s3_direct_timestamp_seconds", 0) <= now)
+
     def probe(self, target):
         result = self._run(target, "status")
         if result.returncode:
@@ -62,7 +88,10 @@ class Transport:
         if uptime < 0 or data["target"] != target:
             raise ValueError("Неверный ответ сервера.")
         try:
-            ok = data["healthy"] is True and (target == "s2" or self.fresh(time.time() - uptime))
+            since = time.time() - uptime
+            ok = data["healthy"] is True and (target == "s2" or self.fresh(since))
+            if ok and target == "s3":
+                ok = self.direct_ready(since, time.time())
         except Exception:
             ok = False
         return {"boot_id": boot, "uptime": uptime, "healthy": ok}

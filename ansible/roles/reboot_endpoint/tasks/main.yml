@@ -1,0 +1,103 @@
+---
+- name: Limit the endpoint to approved inventory hosts and a dedicated key
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname in groups['vps']
+      - inventory_hostname in ['s1-msk', 's2-lt', 's3-nl']
+      - vault_reboot_public_key is match('^ssh-ed25519 [A-Za-z0-9+/=]+$')
+    quiet: true
+  no_log: true
+
+- name: Unprivileged endpoint identity without a writable home
+  ansible.builtin.user:
+    name: bot-reboot
+    system: true
+    create_home: false
+    home: /nonexistent
+    shell: /bin/sh
+    password_lock: true
+
+- name: Install fixed command handler
+  ansible.builtin.template:
+    src: endpoint.py.j2
+    dest: /usr/local/sbin/homelab-reboot-endpoint
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Permit one graceful systemd action with no other arguments
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/homelab-reboot
+    content: "bot-reboot ALL=(root) NOPASSWD: /usr/bin/systemctl reboot\n"
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Install only the dedicated public key
+  ansible.builtin.copy:
+    dest: /etc/ssh/homelab-reboot.keys
+    content: "restrict {{ vault_reboot_public_key }}\n"
+    mode: "0644"
+  no_log: true
+
+- name: Restrict the socket to status and reboot
+  ansible.builtin.copy:
+    dest: /etc/ssh/homelab-reboot.conf
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+    content: |
+      HostKey /etc/ssh/ssh_host_ed25519_key
+      AllowUsers bot-reboot
+      UsePAM yes
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      AuthenticationMethods publickey
+      AuthorizedKeysFile /etc/ssh/homelab-reboot.keys
+      DisableForwarding yes
+      PermitTTY no
+      PermitUserRC no
+      LoginGraceTime 10
+      ForceCommand /usr/local/sbin/homelab-reboot-endpoint
+
+- name: Run a restricted SSH session only on demand
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/homelab-reboot@.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Restricted VPN host status and reboot
+      # OpenSSH can exit 255 on a normal client disconnect after sending
+      # the command status. Keep the journal, but release finished instances.
+      CollectMode=inactive-or-failed
+
+      [Service]
+      ExecStart=/usr/sbin/sshd -i -f /etc/ssh/homelab-reboot.conf
+      StandardInput=socket
+      StandardOutput=socket
+      StandardError=journal
+      RuntimeMaxSec=30
+
+- name: Bind only to the management address
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/homelab-reboot.socket
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Restricted VPN host operations
+
+      [Socket]
+      ListenStream={{ wg_mgmt_ip }}:9228
+      FreeBind=yes
+      Accept=yes
+      MaxConnections=4
+
+      [Install]
+      WantedBy=sockets.target
+  register: reboot_endpoint_socket
+
+- name: Listen for operations
+  ansible.builtin.systemd_service:
+    name: homelab-reboot.socket
+    enabled: true
+    daemon_reload: true
+    state: "{{ 'restarted' if reboot_endpoint_socket.changed else 'started' }}"
+  when: not ansible_check_mode

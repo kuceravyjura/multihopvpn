@@ -37,6 +37,9 @@
       tags: [node_exporter]
     - role: xui
       tags: [xui]
+    - role: s3_direct_probe
+      tags: [never, s3_direct_probe]
+      when: inventory_hostname == 's1-msk'
     - role: certs               # public certificate for panel, AdGuard, decoy (ADR 0013); after xui
       tags: [certs]
       when: certs_enabled | default(false) | bool
@@ -73,6 +76,9 @@
     - role: reach               # website reachability agent (ADR 0007)
       tags: [reach]
       when: reach_enabled | default(false)
+    - role: reboot_endpoint
+      tags: [never, reboot_endpoint]
+      when: inventory_hostname in (bot_reboot_hosts | default([]))
     - role: reach_bot           # Telegram /check and /sites, monitoring host only
       tags: [reach, reach_bot]
       when: reach_bot_enabled | default(false)

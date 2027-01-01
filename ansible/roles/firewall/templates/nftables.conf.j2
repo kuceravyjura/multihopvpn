@@ -29,6 +29,9 @@ table inet homelab {
         tcp dport {{ ssh_port }} accept
 {% endif %}
 
+{% if inventory_hostname == 's2-lt' and inventory_hostname in (bot_reboot_hosts | default([])) %}
+        iifname "{{ wg_mgmt_interface }}" ip saddr {{ hostvars['s3-nl'].wg_mgmt_ip }} tcp dport 9228 accept
+{% endif %}
         # Management only: {{ mgmt_tcp | join(', ') }}
         iifname "{{ wg_mgmt_interface }}" tcp dport { {{ mgmt_tcp | join(', ') }} } accept
 
